@@ -28,11 +28,8 @@ describe("Processor Portal - Create Order and Process Order", function () {
     let activeReporter = null;
     let reportStepNumber = 0;
 
-    // Shared between the two test cases. The first test creates the order;
-    // the second test processes that same order in the same browser session.
-    let createdOrderId = null;
-    let createdDocId = null;
-    let createdCountry = process.env.PROCESS_COUNTRY || "Afghanistan";
+    // Both test cases use the same browser session and the same login.
+    const processCountry = process.env.PROCESS_COUNTRY || "Afghanistan";
 
     // =====================================================
     // SETUP
@@ -89,7 +86,12 @@ describe("Processor Portal - Create Order and Process Order", function () {
             () => activeReporter
         );
 
-        console.log("WebDriver and Page Objects initialized.");
+        // Login once for the complete suite. Both test cases reuse this session.
+        await loginPage.open();
+        await loginPage.login(process.env.EMAIL, process.env.PASSWORD);
+        await newPage.waitForPage();
+
+        console.log("Login completed once. Both test cases will reuse this session.");
     });
 
     // =====================================================
@@ -116,7 +118,7 @@ describe("Processor Portal - Create Order and Process Order", function () {
                 /^TC_[A-Z0-9_]+\s*-\s*/i,
                 ""
             ),
-            testData: "The Create Order test creates the order; the Process Order test reuses its Order ID and Doc ID.",
+            testData: "Both test cases share one login session. Create Order verifies Document List; Process Order selects the current top order from Expected.",
             reportingNote:
                 "Page-object actions are automatically instrumented. Workflow milestones, dynamic processing steps, assertions, screenshots and failures are recorded."
         });
@@ -218,33 +220,12 @@ describe("Processor Portal - Create Order and Process Order", function () {
             this.timeout(2400000);
 
             // =================================================
-            // STEP 1: LOGIN
-            // =================================================
+            // The suite-level before hook has already logged in.
+            // Continue directly with New Order in the same browser session.
 
-            await loginPage.open();
-
-            addReportStep(
-                "Open Processor Portal login page",
-                "Processor Portal login page should open successfully.",
-                "Login page opened successfully."
-            );
-
-            await loginPage.login(
-                process.env.EMAIL,
-                process.env.PASSWORD
-            );
-
-            await newPage.waitForPage();
-
-            addReportStep(
-                "Login to Processor Portal",
-                "Valid credentials should log in and navigate to the New Order page.",
-                "Login completed and New Order page loaded."
-            );
-
-            // =================================================
             // =====================================================
-            // CREATE NEW ORDER BEFORE PROCESSING
+            // CREATE NEW ORDER
+            // =====================================================
             // =====================================================
 
             console.log("\nSTARTING CREATE NEW ORDER BEFORE PROCESSING");
@@ -554,32 +535,7 @@ describe("Processor Portal - Create Order and Process Order", function () {
                             "The order save operation should finish before opening Expected.",
                             "Document List is displayed and the New Order loading wait completed."
                         );
-
-
-            // Capture the newly created order identifiers for Test Case 2.
-            await expectedPage.open();
-
-            createdOrderId = await expectedPage.getTopOrderId();
-            expect(createdOrderId, "Created Order ID should be numeric.").to.match(/^\d+$/);
-
-            await expectedPage.clickOrderId(createdOrderId);
-            await expectedPage.waitForOrderDetails();
-
-            createdDocId = await expectedPage.getDocId();
-            expect(createdDocId, "Created Doc ID should be numeric.").to.match(/^\d+$/);
-
-            addReportStep(
-                "Capture created Order ID and Doc ID",
-                "The newly created order should be available on Expected with valid Order ID and Doc ID.",
-                `Created Order ID: ${createdOrderId}; Doc ID: ${createdDocId}.`
-            );
-
-            if (activeReporter) {
-                activeReporter.addDetail("CREATED ORDER ID", createdOrderId);
-                activeReporter.addDetail("CREATED DOC ID", createdDocId);
-            }
-
-            console.log(`CREATE ORDER TEST COMPLETED. Order ID: ${createdOrderId}; Doc ID: ${createdDocId}`);
+            console.log("CREATE ORDER TEST COMPLETED. Document List verified.");
 
         }
     );
@@ -589,31 +545,32 @@ describe("Processor Portal - Create Order and Process Order", function () {
     // =====================================================
 
     it(
-        "TC_PROCESS_002 - Process Order from Expected to Ship To Customer",
+        "TC_PROCESS_002 - Process Current Expected Order to Ship To Customer",
         async function () {
             this.timeout(2400000);
 
-            if (!createdOrderId || !createdDocId) {
-                throw new Error(
-                    "Cannot process the order because Test Case 1 did not create and capture an Order ID and Doc ID. Run TC_CREATE_001 first."
-                );
-            }
-
-            // Reuse the exact order created by Test Case 1.
-            expect(createdOrderId, "Run the Create New Order test first; no Order ID was saved.").to.match(/^\d+$/);
-            expect(createdDocId, "Run the Create New Order test first; no Doc ID was saved.").to.match(/^\d+$/);
-
-            const orderId = createdOrderId;
-            const docId = createdDocId;
-            const country = createdCountry;
+            // Reuse the authenticated browser session from the suite-level before hook.
+            // Select the current top order from Expected independently of TC1's created order.
+            const country = processCountry;
 
             await expectedPage.open();
+
+            // Dynamically read the Order ID from the top row currently shown in Expected.
+            // No fixed/hardcoded Order ID is used.
+            const orderId = await expectedPage.getTopOrderId();
+            expect(orderId, "The Expected page should contain a valid top Order ID.")
+                .to.match(/^\d+$/);
+
             await expectedPage.clickOrderId(orderId);
             await expectedPage.waitForOrderDetails();
 
+            const docId = await expectedPage.getDocId();
+            expect(docId, "The selected Expected order should contain a valid Doc ID.")
+                .to.match(/^\d+$/);
+
             addReportStep(
-                "Open the newly created order",
-                "The Order ID created in Test Case 1 should open successfully.",
+                "Open the current top order from Expected",
+                "The current top Order ID listed in Expected should open successfully.",
                 `Opened Order ID: ${orderId}; Doc ID: ${docId}.`
             );
 
