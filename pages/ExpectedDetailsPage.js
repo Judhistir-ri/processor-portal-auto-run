@@ -710,25 +710,78 @@ async uploadMessageFile(filePath) {
     return true;
   }
 
-  async waitForMessageToAppear(message, timeout = 60000) {
+  // async waitForMessageToAppear(message, timeout = 60000) {
+  //   await this.driver.wait(async () => {
+  //     try {
+  //       const conversation = await this.driver.findElement(
+  //         By.id("conversation"),
+  //       );
+
+  //       const text = (await conversation.getText()).replace(/\s+/g, " ").trim();
+
+  //       return text.includes(String(message));
+  //     } catch (error) {
+  //       return false;
+  //     }
+  //   }, timeout);
+
+  //   await this.driver.sleep(3000);
+
+  //   return true;
+  // }
+
+  async waitForMessageToAppear(message, timeout = 90000) {
     await this.driver.wait(async () => {
-      try {
-        const conversation = await this.driver.findElement(
-          By.id("conversation"),
-        );
+        try {
+            // IMPORTANT:
+            // Do not search all of #conversation.
+            // That also contains the unsent message editor.
 
-        const text = (await conversation.getText()).replace(/\s+/g, " ").trim();
+            const messageBodies = await this.driver.findElements(
+                By.css("#conversation #msgBody")
+            );
 
-        return text.includes(String(message));
-      } catch (error) {
-        return false;
-      }
-    }, timeout);
+            let messageFound = false;
 
-    await this.driver.sleep(3000);
+            for (const body of messageBodies) {
+                if (!(await body.isDisplayed())) continue;
+
+                const text = (await body.getText())
+                    .replace(/\s+/g, " ")
+                    .trim();
+
+                if (text.includes(String(message))) {
+                    messageFound = true;
+                    break;
+                }
+            }
+
+            if (!messageFound) return false;
+
+            // Wait until the composer no longer contains
+            // the unsent draft.
+            const editors = await this.driver.findElements(
+                this.messageEditor
+            );
+
+            for (const editor of editors) {
+                if (await editor.isDisplayed()) {
+                    const editorText = await editor.getText();
+
+                    if (editorText.includes(String(message))) {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        } catch (error) {
+            return false;
+        }
+    }, timeout, `Message was not fully submitted: ${message}`);
 
     return true;
-  }
+}
 
   async verifyLatestConversationMessage(message) {
     await this.clickTab("conversation");

@@ -178,38 +178,122 @@ class OrderPage {
 // Fixed Country
 // ==========================================
 
-async selectCountry(countryName = "Afghanistan") {
+// async selectCountry(countryName = "Afghanistan") {
 
-    console.log("Selecting Country...");
+//     console.log("Selecting Country...");
 
-    await this.click(this.country);
+//     await this.click(this.country);
 
-    const option = await this.driver.wait(
-        until.elementLocated(
-            By.xpath(
-                `//li[@role='option' and not(@aria-disabled='true') and normalize-space()='${countryName}']`
-            )
-        ),
-        20000
-    );
+//     const option = await this.driver.wait(
+//         until.elementLocated(
+//             By.xpath(
+//                 `//li[@role='option' and not(@aria-disabled='true') and normalize-space()='${countryName}']`
+//             )
+//         ),
+//         20000
+//     );
+
+//     await this.driver.executeScript(
+//         "arguments[0].scrollIntoView({block:'center'});",
+//         option
+//     );
+
+//     await this.driver.executeScript(
+//         "arguments[0].click();",
+//         option
+//     );
+
+//     await this.driver.sleep(1000);
+
+//     console.log("Country Selected:", countryName);
+
+//     return countryName;
+// }
+
+
+async selectRandomCountry() {
+    console.log("Selecting a random country...");
+
+    const countryInput = await this.find(this.country);
 
     await this.driver.executeScript(
         "arguments[0].scrollIntoView({block:'center'});",
-        option
+        countryInput
     );
+
+    await countryInput.click();
+
+    const optionLocator = By.xpath(
+        "//li[@role='option' and not(@aria-disabled='true')]"
+    );
+
+    await this.driver.wait(
+        async () => {
+            const options = await this.driver.findElements(optionLocator);
+            return options.some(async option => {
+                try {
+                    return await option.isDisplayed();
+                } catch {
+                    return false;
+                }
+            });
+        },
+        20000,
+        "Country dropdown options not found."
+    );
+
+    const options = await this.driver.findElements(optionLocator);
+    const validOptions = [];
+
+    for (const option of options) {
+        try {
+            const name = (await option.getText()).trim();
+
+            if (
+                await option.isDisplayed() &&
+                name &&
+                !/no options/i.test(name)
+            ) {
+                validOptions.push({
+                    element: option,
+                    name
+                });
+            }
+        } catch (error) {
+            // Ignore stale options.
+        }
+    }
+
+    if (!validOptions.length) {
+        throw new Error("No available countries found.");
+    }
+
+    const randomIndex = Math.floor(
+        Math.random() * validOptions.length
+    );
+
+    const selected = validOptions[randomIndex];
 
     await this.driver.executeScript(
-        "arguments[0].click();",
-        option
+        "arguments[0].scrollIntoView({block:'center'});",
+        selected.element
     );
 
-    await this.driver.sleep(1000);
+    await selected.element.click();
 
-    console.log("Country Selected:", countryName);
+    await this.driver.wait(
+        async () => {
+            const value = await countryInput.getAttribute("value");
+            return value.trim() === selected.name;
+        },
+        10000,
+        "Country selection was not successful."
+    );
 
-    return countryName;
+    console.log("Random Country Selected:", selected.name);
+
+    return selected.name;
 }
-
 
 // ==========================================
 // Fixed Document

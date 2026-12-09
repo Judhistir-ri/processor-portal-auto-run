@@ -40,20 +40,45 @@ class PickupDetail {
     }
 
     async waitForLoadingToFinish(timeout = 90000) {
+        let hiddenSince = null;
+
         await this.driver.wait(async () => {
-            return this.driver.executeScript(() => {
+            const allHidden = await this.driver.executeScript(() => {
                 const overlays = Array.from(document.querySelectorAll(
-                    ".loading-spiner-holder.theme-loading-spiner-holder"
+                    ".loading-spiner-holder.theme-loading-spiner-holder, " +
+                    ".loading-spiner-holder, .theme-loading-spiner-holder"
                 ));
-                return overlays.every((element) => {
+
+                const isActuallyVisible = (element) => {
+                    let current = element;
+                    while (current && current.nodeType === 1) {
+                        const style = window.getComputedStyle(current);
+                        if (
+                            style.display === "none" ||
+                            style.visibility === "hidden" ||
+                            style.visibility === "collapse" ||
+                            current.getAttribute("aria-hidden") === "true" ||
+                            current.classList.contains("ng-hide")
+                        ) return false;
+                        current = current.parentElement;
+                    }
+
                     const style = window.getComputedStyle(element);
                     const rect = element.getBoundingClientRect();
-                    return style.display === "none" ||
-                        style.visibility === "hidden" ||
-                        Number(style.opacity) === 0 ||
-                        rect.width === 0 || rect.height === 0;
-                });
+                    const opacity = Number.parseFloat(style.opacity || "1");
+                    return rect.width > 0 && rect.height > 0 && opacity > 0.01;
+                };
+
+                return overlays.every((element) => !isActuallyVisible(element));
             });
+
+            if (allHidden) {
+                if (hiddenSince === null) hiddenSince = Date.now();
+                return Date.now() - hiddenSince >= 400;
+            }
+
+            hiddenSince = null;
+            return false;
         }, timeout, "Pickup loading overlay remained visible.");
     }
 
@@ -748,49 +773,46 @@ async selectStopFilter(stopName) {
     // Wait until the Pickup Queue panel and its actions are ready.
 async waitForPickupQueueReady(timeout = 60000) {
     const pickupPanel = By.css("div.pickup");
-
     const exportButton = By.css(
         "div.pickup button[title*='Export'], div.pickup a[title*='Export']"
     );
-
     const printDocsButton = By.css(
         "div.pickup button[title*='Print'], div.pickup a[title*='Print']"
     );
 
-    await this.driver.wait(
-        async () => {
-            try {
-                const panel = await this.driver.findElement(pickupPanel);
+    await this.waitForLoadingToFinish(timeout);
 
-                if (!(await panel.isDisplayed())) {
-                    return false;
+    await this.driver.wait(async () => {
+        try {
+            const panels = await this.driver.findElements(pickupPanel);
+            let panelVisible = false;
+            for (const panel of panels) {
+                if (await panel.isDisplayed().catch(() => false)) {
+                    panelVisible = true;
+                    break;
                 }
-
-                const exportElements =
-                    await this.driver.findElements(exportButton);
-
-                const printElements =
-                    await this.driver.findElements(printDocsButton);
-
-                const exportReady = exportElements.some(async element =>
-                    await element.isDisplayed() &&
-                    await element.isEnabled()
-                );
-
-                const printReady = printElements.some(async element =>
-                    await element.isDisplayed() &&
-                    await element.isEnabled()
-                );
-
-                return exportElements.length > 0 &&
-                    printElements.length > 0;
-            } catch (error) {
-                return false;
             }
-        },
-        timeout,
-        "Pickup Queue panel and action buttons did not become ready."
-    );
+            if (!panelVisible) return false;
+
+            const isReady = async (locator) => {
+                const elements = await this.driver.findElements(locator);
+                for (const element of elements) {
+                    if (
+                        await element.isDisplayed().catch(() => false) &&
+                        await element.isEnabled().catch(() => false)
+                    ) return true;
+                }
+                return false;
+            };
+
+            return (await isReady(exportButton)) &&
+                   (await isReady(printDocsButton));
+        } catch (_) {
+            return false;
+        }
+    }, timeout, "Pickup Queue panel and enabled action buttons did not become ready.");
+
+    return true;
 }
 
 
@@ -917,51 +939,24 @@ async searchPickupCustomer(customerName) {
 // GET FIRST DOC ID FROM FILTERED PICKUP QUEUE
 // ======================================================
 async getFirstPickupDocId() {
-    const docIdLocator = By.css(
-        "div.pickup td.docIdColPickup a"
-    );
+    const docIdLocator = By.css("div.pickup td.docIdColPickup a");
 
-    // Wait for a visible Doc ID link.
-    await this.driver.wait(async () => {
+    const docId = await this.driver.wait(async () => {
         try {
-            const links = await this.driver.findElements(
-                docIdLocator
-            );
-
+            const links = await this.driver.findElements(docIdLocator);
             for (const link of links) {
-                if (await link.isDisplayed()) {
-                    const text = (await link.getText()).trim();
-
-                    if (text) return true;
-                }
+                if (!(await link.isDisplayed().catch(() => false))) continue;
+                const text = (await link.getText()).trim();
+                if (text) return text;
             }
-
             return false;
-        } catch (error) {
+        } catch (_) {
             return false;
         }
-    }, 30000, "No Doc ID was found in Pickup Queue.");
+    }, 30000, "No visible Doc ID was found in Pickup Queue.");
 
-    // Always locate a fresh element after Angular refresh.
-    const links = await this.driver.findElements(docIdLocator);
-
-    for (const link of links) {
-        try {
-            if (!(await link.isDisplayed())) continue;
-
-            const docId = (await link.getText()).trim();
-
-            if (docId) {
-                console.log(`✓ First Pickup Doc ID: ${docId}`);
-                return docId;
-            }
-        } catch (error) {
-            // Angular refreshed the row. Re-query on the next attempt.
-            return await this.getFirstPickupDocId();
-        }
-    }
-
-    throw new Error("Could not retrieve the first Pickup Doc ID.");
+    console.log(`✓ First Pickup Doc ID: ${docId}`);
+    return docId;
 }
 
 

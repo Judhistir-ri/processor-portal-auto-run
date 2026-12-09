@@ -109,45 +109,71 @@ class DropOffDetail {
   }
 
   async waitForLoadingToFinish(timeout = 90000) {
-    try {
-      await this.driver.wait(
-        async () => {
-          return this.driver.executeScript(() => {
-            const overlays = Array.from(
-              document.querySelectorAll(
-                ".loading-spiner-holder.theme-loading-spiner-holder"
-              )
-            );
+    // Wait until the application's actual loading overlay is hidden.
+    // Require it to stay hidden briefly so Angular transitions do not let
+    // the next click race with a spinner that is about to reappear.
+    let hiddenSince = null;
 
-            return overlays.every((element) => {
-              const style = window.getComputedStyle(element);
-              const rect = element.getBoundingClientRect();
-              return (
+    try {
+      await this.driver.wait(async () => {
+        const allHidden = await this.driver.executeScript(() => {
+          const overlays = Array.from(document.querySelectorAll(
+            ".loading-spiner-holder.theme-loading-spiner-holder, " +
+            ".loading-spiner-holder, .theme-loading-spiner-holder"
+          ));
+
+          const isActuallyVisible = (element) => {
+            let current = element;
+            while (current && current.nodeType === 1) {
+              const style = window.getComputedStyle(current);
+              if (
                 style.display === "none" ||
                 style.visibility === "hidden" ||
-                Number(style.opacity) === 0 ||
-                rect.width === 0 ||
-                rect.height === 0
-              );
-            });
-          });
-        },
-        timeout,
-        "DropOff loading overlay remained visible."
-      );
+                style.visibility === "collapse" ||
+                current.getAttribute("aria-hidden") === "true" ||
+                current.classList.contains("ng-hide")
+              ) return false;
+              current = current.parentElement;
+            }
+
+            const style = window.getComputedStyle(element);
+            const rect = element.getBoundingClientRect();
+            const opacity = Number.parseFloat(style.opacity || "1");
+            return rect.width > 0 && rect.height > 0 && opacity > 0.01;
+          };
+
+          return overlays.every((element) => !isActuallyVisible(element));
+        });
+
+        if (allHidden) {
+          if (hiddenSince === null) hiddenSince = Date.now();
+          return Date.now() - hiddenSince >= 400;
+        }
+
+        hiddenSince = null;
+        return false;
+      }, timeout, "DropOff loading overlay remained visible.");
     } catch (error) {
       const state = await this.driver.executeScript(() => {
-        return Array.from(
-          document.querySelectorAll(
-            ".loading-spiner-holder.theme-loading-spiner-holder"
-          )
-        ).map((element) => ({
-          display: getComputedStyle(element).display,
-          visibility: getComputedStyle(element).visibility,
-          opacity: getComputedStyle(element).opacity,
-          text: (element.innerText || "").trim().slice(0, 160)
-        }));
+        return Array.from(document.querySelectorAll(
+          ".loading-spiner-holder.theme-loading-spiner-holder, " +
+          ".loading-spiner-holder, .theme-loading-spiner-holder"
+        )).map((element) => {
+          const style = getComputedStyle(element);
+          const rect = element.getBoundingClientRect();
+          return {
+            className: String(element.className || ""),
+            display: style.display,
+            visibility: style.visibility,
+            opacity: style.opacity,
+            width: rect.width,
+            height: rect.height,
+            ariaHidden: element.getAttribute("aria-hidden"),
+            ngHide: element.classList.contains("ng-hide")
+          };
+        });
       }).catch(() => []);
+
       throw new Error(
         `${error.message} Current DropOff overlay state: ${JSON.stringify(state)}`
       );

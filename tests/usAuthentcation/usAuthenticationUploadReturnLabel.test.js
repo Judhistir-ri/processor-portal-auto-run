@@ -293,9 +293,14 @@ async function selectRandomNonCardPayment() {
                     "\nSTEP 3: Select Country"
                 );
 
-                await usAuthentication.selectCountry(
-                    "Afghanistan"
-                );
+                // await usAuthentication.selectCountry(
+                //     "Afghanistan"
+                // );
+
+                const selectedCountry =
+                await usAuthentication.selectRandomCountry();
+
+                console.log("Country used for this order:", selectedCountry);
 
                 // ------------------------------------------
                 // STEP 4: SELECT DOCUMENT
