@@ -1,0 +1,10 @@
+
+node_modules/
+.env
+.env.*
+!.env.example
+
+reports/
+mochawesome-report/
+Downloads/
+*.log

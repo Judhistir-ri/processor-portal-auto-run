@@ -1,0 +1,119 @@
+
+name: Daily WCS Selenium Automation
+
+on:
+  schedule:
+    # Every day at 9:00 AM India time (03:30 UTC)
+    - cron: "30 3 * * *"
+
+  # Allows manual execution from GitHub Actions
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  selenium-tests:
+    name: Run Daily WCS Test Suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+
+    steps:
+      # Step 1: Checkout project
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      # Step 2: Setup Node.js
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      # Step 3: Install Chrome
+      - name: Setup Chrome
+        uses: browser-actions/setup-chrome@v1
+
+      # Step 4: Install dependencies
+      - name: Install Dependencies
+        run: npm ci
+
+      # Step 5: Run all four commands in order
+      - name: Execute Daily Test Commands
+        env:
+          CI: "true"
+          BROWSER: chrome
+
+          BASE_URL: ${{ secrets.BASE_URL }}
+
+          EMAIL: ${{ secrets.EMAIL }}
+          PASSWORD: ${{ secrets.PASSWORD }}
+
+          WCS_EMAIL: ${{ secrets.WCS_EMAIL }}
+          WCS_PASSWORD: ${{ secrets.WCS_PASSWORD }}
+
+          PROCESS_COUNTRY: ${{ secrets.PROCESS_COUNTRY }}
+
+          MAIL_HOST: ${{ secrets.MAIL_HOST }}
+          MAIL_PORT: ${{ secrets.MAIL_PORT }}
+          MAIL_SECURE: ${{ secrets.MAIL_SECURE }}
+          MAIL_USER: ${{ secrets.MAIL_USER }}
+          MAIL_PASS: ${{ secrets.MAIL_PASS }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+
+        run: |
+          set +e
+
+          echo "===================================="
+          echo "STEP 1: US AUTHENTICATION"
+          echo "===================================="
+          npm run test_us_authentication
+          RESULT_1=$?
+
+          echo "===================================="
+          echo "STEP 2: NEW ORDER AND PROCESS"
+          echo "===================================="
+          npm run test_new_order_process_email
+          RESULT_2=$?
+
+          echo "===================================="
+          echo "STEP 3: US AUTHENTICATION AGAIN"
+          echo "===================================="
+          npm run test_us_authentication
+          RESULT_3=$?
+
+          echo "===================================="
+          echo "STEP 4: PROCESSOR PORTAL ALL TESTS"
+          echo "===================================="
+          npm run test_processor_portal_allTest_email
+          RESULT_4=$?
+
+          echo "===================================="
+          echo "FINAL TEST SUMMARY"
+          echo "===================================="
+
+          echo "US Authentication - First Run: $RESULT_1"
+          echo "New Order and Process: $RESULT_2"
+          echo "US Authentication - Second Run: $RESULT_3"
+          echo "Processor Portal All Tests: $RESULT_4"
+
+          if [ $RESULT_1 -ne 0 ] || \
+             [ $RESULT_2 -ne 0 ] || \
+             [ $RESULT_3 -ne 0 ] || \
+             [ $RESULT_4 -ne 0 ]; then
+            exit 1
+          fi
+
+          echo "All four commands completed successfully."
+
+      # Step 6: Save reports even when tests fail
+      - name: Upload Automation Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: WCS-Daily-Automation-Reports
+          path: |
+            reports/
+            mochawesome-report/
+          if-no-files-found: warn
+          retention-days: 30
