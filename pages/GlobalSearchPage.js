@@ -1,5 +1,7 @@
 
 const { By, until, Key } = require("selenium-webdriver");
+const fs = require("fs");
+const path = require("path");
 
 class GlobalSearchPage {
     constructor(driver) {
@@ -2022,6 +2024,103 @@ async selectCountryFromAutocomplete(inputLocator, countryName, fieldName) {
 }
 
 
+// ================================================
+// GET EXISTING EXCEL FILES BEFORE DOWNLOAD
+// ================================================
+
+async getExistingExcelFiles(downloadDir) {
+    const snapshot = {};
+    const files = await fs.promises.readdir(downloadDir);
+  
+    for (const file of files) {
+      if (!/\.(xlsx|xls)$/i.test(file)) continue;
+  
+      const fullPath = path.join(downloadDir, file);
+  
+      try {
+        const stats = await fs.promises.stat(fullPath);
+  
+        if (stats.isFile()) {
+          snapshot[file] = {
+            size: stats.size,
+            mtimeMs: stats.mtimeMs
+          };
+        }
+      } catch (error) {
+        // Ignore temporarily unavailable files.
+      }
+    }
+  
+    return snapshot;
+  }
+  
+  // ================================================
+  // WAIT FOR EXCEL DOWNLOAD TO COMPLETE
+  // ================================================
+  
+  async waitForExcelDownload(
+    downloadDir,
+    existingFiles = {},
+    timeout = 90000
+  ) {
+    const startTime = Date.now();
+    const stableFiles = new Map();
+  
+    console.log("Waiting for Excel download...");
+  
+    while (Date.now() - startTime < timeout) {
+      const files = await fs.promises.readdir(downloadDir);
+  
+      for (const file of files) {
+        if (!/\.(xlsx|xls)$/i.test(file)) continue;
+  
+        const fullPath = path.join(downloadDir, file);
+  
+        try {
+          const stats = await fs.promises.stat(fullPath);
+  
+          if (!stats.isFile() || stats.size === 0) continue;
+  
+          // Ignore incomplete Chrome downloads.
+          if (files.includes(`${file}.crdownload`)) continue;
+  
+          const previous = existingFiles[file];
+  
+          const isNewOrUpdated =
+            !previous ||
+            stats.size !== previous.size ||
+            stats.mtimeMs > previous.mtimeMs;
+  
+          if (!isNewOrUpdated) continue;
+  
+          const lastCheck = stableFiles.get(file);
+  
+          if (lastCheck && lastCheck.size === stats.size) {
+            console.log("Excel download completed:", file);
+  
+            return {
+              name: file,
+              fullPath
+            };
+          }
+  
+          stableFiles.set(file, {
+            size: stats.size,
+            mtimeMs: stats.mtimeMs
+          });
+  
+        } catch (error) {
+          // File may still be downloading.
+        }
+      }
+  
+      await new Promise(resolve => setTimeout(resolve, 1000));
+    }
+  
+    throw new Error(
+      `Excel download not completed within ${timeout}ms.`
+    );
+  }
 
 
 

@@ -9926,7 +9926,7 @@ it("TC_EXP_0030 - Verify Write Message with File Attachment and Send", async fun
     );
   }
 
-  describe("Processor Portal - Global Search Functional Test Cases", function () {
+  describe("Global Search - Global Search Functional Test Cases", function () {
     this.timeout(120000);
 
     let driver;
@@ -11321,7 +11321,7 @@ it("TC_EXP_0030 - Verify Write Message with File Attachment and Send", async fun
       });
 
       // Use the same download directory configured in driver.js.
-      const downloadDir = ensureDownloadDir();
+      const downloadDir = path.join(process.cwd(), "Downloads");
 
       console.log("\n==========================================");
       console.log("TC_GS_015 - EXPORT TO EXCEL");
@@ -11461,7 +11461,8 @@ it("TC_EXP_0030 - Verify Write Message with File Attachment and Send", async fun
       // STEP 8: CAPTURE EXISTING DOWNLOAD FILES
       // --------------------------------------------------
 
-      const existingFiles = await fs.promises.readdir(downloadDir);
+      const existingFiles =
+          await globalSearchPage.getExistingExcelFiles(downloadDir);
 
       console.log(`Existing files in Downloads: ${existingFiles.length}`);
 
@@ -11493,11 +11494,12 @@ it("TC_EXP_0030 - Verify Write Message with File Attachment and Send", async fun
       // STEP 10: WAIT FOR EXCEL DOWNLOAD
       // --------------------------------------------------
 
-      const downloadedFile = await waitForExcelDownload(
-        downloadDir,
-        existingFiles,
-        90000
-      );
+      const downloadedFile =
+  await globalSearchPage.waitForExcelDownload(
+    downloadDir,
+    existingFiles,
+    90000
+  );
 
       reporter.addStep(
         9,
