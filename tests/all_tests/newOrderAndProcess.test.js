@@ -29,7 +29,7 @@ describe("Processor Portal - Create Order and Process Order", function () {
     let reportStepNumber = 0;
 
     // Both test cases use the same browser session and the same login.
-    const processCountry = process.env.PROCESS_COUNTRY || "Afghanistan";
+    // Country is read dynamically from the selected Expected order row.
 
     // =====================================================
     // SETUP
@@ -118,7 +118,7 @@ describe("Processor Portal - Create Order and Process Order", function () {
                 /^TC_[A-Z0-9_]+\s*-\s*/i,
                 ""
             ),
-            testData: "Both test cases share one login session. Create Order verifies Document List; Process Order selects the current top order from Expected.",
+            testData: "Both test cases share one login session. Create Order verifies Document List; Process Order selects the current top Expected order and reads its Country from that same table row.",
             reportingNote:
                 "Page-object actions are automatically instrumented. Workflow milestones, dynamic processing steps, assertions, screenshots and failures are recorded."
         });
@@ -551,15 +551,17 @@ describe("Processor Portal - Create Order and Process Order", function () {
 
             // Reuse the authenticated browser session from the suite-level before hook.
             // Select the current top order from Expected independently of TC1's created order.
-            const country = processCountry;
-
             await expectedPage.open();
 
-            // Dynamically read the Order ID from the top row currently shown in Expected.
-            // No fixed/hardcoded Order ID is used.
+            // Dynamically read the Order ID and Country from the same top Expected row.
+            // Neither value is hard-coded or taken from PROCESS_COUNTRY.
             const orderId = await expectedPage.getTopOrderId();
             expect(orderId, "The Expected page should contain a valid top Order ID.")
                 .to.match(/^\d+$/);
+
+            const country = await expectedPage.getCountryForOrder(orderId);
+            expect(country, "The selected Expected order should have a Country value.")
+                .to.be.a("string").and.not.empty;
 
             await expectedPage.clickOrderId(orderId);
             await expectedPage.waitForOrderDetails();
@@ -571,7 +573,7 @@ describe("Processor Portal - Create Order and Process Order", function () {
             addReportStep(
                 "Open the current top order from Expected",
                 "The current top Order ID listed in Expected should open successfully.",
-                `Opened Order ID: ${orderId}; Doc ID: ${docId}.`
+                `Opened Order ID: ${orderId}; Doc ID: ${docId}; Country: ${country}.`
             );
 
             await expectedPage.verifyOrderDetails({
@@ -583,7 +585,7 @@ describe("Processor Portal - Create Order and Process Order", function () {
             addReportStep(
                 "Verify Order Details",
                 "Order ID, Doc ID and Country should match the selected order.",
-                `Order ID: ${orderId}; Doc ID: ${docId}; Country: ${country}. All details verified.`
+                `Order ID: ${orderId}; Doc ID: ${docId}; dynamically read Country: ${country}. All details verified.`
             );
 
             if (activeReporter) {

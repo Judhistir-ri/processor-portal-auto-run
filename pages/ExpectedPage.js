@@ -137,6 +137,75 @@ class ExpectedPage {
     throw new Error("Expected page loaded, but no numeric Order ID was found.");
   }
 
+
+  // ==========================================
+  // GET COUNTRY FOR A SPECIFIC EXPECTED ORDER
+  //
+  // Reads the Country column from the same table row
+  // as the requested Order ID. This avoids assuming
+  // every order is for Afghanistan.
+  // ==========================================
+
+  async getCountryForOrder(orderId) {
+    await this.waitForPage();
+
+    const country = await this.driver.wait(async () => {
+      try {
+        return await this.driver.executeScript((requestedOrderId) => {
+          const table = document.querySelector("table.process-table");
+          if (!table) return null;
+
+          const headerRows = Array.from(
+            table.querySelectorAll("thead tr")
+          );
+          const headerCells = headerRows.flatMap((row) =>
+            Array.from(row.querySelectorAll("th, td"))
+          );
+
+          const countryIndex = headerCells.findIndex((cell) =>
+            (cell.innerText || cell.textContent || "")
+              .replace(/\s+/g, " ")
+              .trim()
+              .toLowerCase() === "country"
+          );
+
+          if (countryIndex < 0) return null;
+
+          const rows = Array.from(table.querySelectorAll("tbody tr"));
+          const matchingRow = rows.find((row) =>
+            Array.from(row.querySelectorAll("td[data-toggle='tab']")).some(
+              (cell) =>
+                (cell.innerText || cell.textContent || "").trim() ===
+                String(requestedOrderId)
+            )
+          );
+
+          if (!matchingRow) return null;
+
+          const cells = Array.from(matchingRow.querySelectorAll("td"));
+          const value = cells[countryIndex]
+            ? (cells[countryIndex].innerText ||
+               cells[countryIndex].textContent || "")
+                .replace(/\s+/g, " ")
+                .trim()
+            : "";
+
+          return value && value.toLowerCase() !== "country" ? value : null;
+        }, String(orderId));
+      } catch (error) {
+        return null;
+      }
+    }, 30000, `Could not read Country for Expected Order ID ${orderId}`);
+
+    if (!country) {
+      throw new Error(
+        `Country was not found in the Expected table row for Order ID ${orderId}.`
+      );
+    }
+
+    return country;
+  }
+
   // ==========================================
   // CLICK ORDER ID
   // ==========================================
