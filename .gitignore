@@ -1,10 +1,19 @@
-
-node_modules/
+# Secrets
 .env
 .env.*
 !.env.example
 
+# Dependencies
+node_modules/
+
+# Generated test output
+Downloads/
 reports/
 mochawesome-report/
-Downloads/
+*.pdf
 *.log
+
+# OS/editor files
+.DS_Store
+Thumbs.db
+.vscode/

@@ -107,7 +107,7 @@ class GlobalSearchPage {
         );
 
         this.loadingSpinner = By.css(
-            ".loading-spiner-holder"
+            ".loading-spiner-holder.theme-loading-spiner-holder"
         );
 
         this.customerDropdown = By.xpath(
@@ -170,90 +170,54 @@ class GlobalSearchPage {
         return false;
     }
 
-    // Wait until the loading spinner disappears.
-// async waitForLoadingToFinish(timeout = 60000) {
-//     console.log("Waiting for Global Search loading to finish...");
+    // Wait for the application's actual full-page loading overlay.
+    async waitForLoadingToFinish(timeout = 90000) {
+        await this.driver.wait(async () => {
+            return this.driver.executeScript(() => {
+                const overlays = Array.from(document.querySelectorAll(
+                    ".loading-spiner-holder.theme-loading-spiner-holder"
+                ));
+                return overlays.every((element) => {
+                    const style = window.getComputedStyle(element);
+                    const rect = element.getBoundingClientRect();
+                    return style.display === "none" ||
+                        style.visibility === "hidden" ||
+                        Number(style.opacity) === 0 ||
+                        rect.width === 0 || rect.height === 0;
+                });
+            });
+        }, timeout, "Global Search loading overlay remained visible.");
+    }
 
-//     await this.driver.wait(async () => {
-//         const spinners = await this.driver.findElements(
-//             this.loadingSpinner
-//         );
-
-//         for (const spinner of spinners) {
-//             if (await spinner.isDisplayed()) {
-//                 return false;
-//             }
-//         }
-
-//         return true;
-//     }, timeout, "Loading spinner did not disappear.");
-
-//     console.log("Global Search loading finished.");
-// }
-
-async waitForLoadingToFinish(timeout = 60000) {
-    const spinner = this.loadingSpinner;
-
-    console.log("Waiting for loading spinner to disappear...");
-
-    await this.driver.wait(async () => {
-        const spinners = await this.driver.findElements(spinner);
-
-        if (spinners.length === 0) {
-            return true;
-        }
-
-        for (const element of spinners) {
-            if (await element.isDisplayed()) {
-                return false;
+    async waitForVisibleAndEnabled(locator, timeout = 60000) {
+        return this.driver.wait(async () => {
+            const elements = await this.driver.findElements(locator);
+            for (const element of elements) {
+                try {
+                    if (await element.isDisplayed() && await element.isEnabled()) {
+                        return element;
+                    }
+                } catch (_) {}
             }
-        }
-
-        return true;
-    }, timeout, "Loading spinner is still visible.");
-
-    console.log("Loading spinner disappeared.");
-}
-
-// Wait until an element is visible and enabled.
-async waitForVisibleAndEnabled(locator, timeout = 60000) {
-    return await this.driver.wait(async () => {
-        const elements = await this.driver.findElements(locator);
-
-        if (elements.length === 0) {
             return false;
-        }
-
-        const element = elements[0];
-
-        if (
-            await element.isDisplayed() &&
-            await element.isEnabled()
-        ) {
-            return element;
-        }
-
-        return false;
-    }, timeout, `Element is not visible or enabled: ${locator}`);
-}
+        }, timeout, `Element is not visible or enabled: ${locator}`);
+    }
 
     async clickElement(locator) {
-        const element = await this.waitForVisible(locator);
-
+        await this.waitForLoadingToFinish(90000);
+        const element = await this.waitForVisibleAndEnabled(locator, 30000);
         await this.driver.executeScript(
-            "arguments[0].scrollIntoView({block:'center'});",
+            "arguments[0].scrollIntoView({block:'center', inline:'center'});",
             element
         );
+        await this.waitForLoadingToFinish(30000);
 
         try {
             await element.click();
         } catch (error) {
-            await this.driver.executeScript(
-                "arguments[0].click();",
-                element
-            );
+            const fresh = await this.driver.findElement(locator);
+            await this.driver.executeScript("arguments[0].click();", fresh);
         }
-
         return true;
     }
 
@@ -918,12 +882,7 @@ async waitForSearchToFinish(timeout = 60000) {
     }
     
     async clickSearch() {
-        const searchButton = await this.waitForVisible(
-            this.searchButton,
-            30000
-        );
-    
-        await searchButton.click();
+        await this.clickElement(this.searchButton);
     
         console.log("Search button clicked.");
     

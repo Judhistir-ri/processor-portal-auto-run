@@ -69,29 +69,7 @@ class NewPage {
       "//label[contains(normalize-space(),'Document Type')]/following::select[1]",
     );
 
-    // ==========================================
-    // ADDITIONAL SERVICES
-    // ==========================================
-
-    // this.rushCheckbox = By.xpath(
-    //   "//label[contains(normalize-space(),'RUSH')]//input[@type='checkbox'] | " +
-    //     "//input[@type='checkbox'][following-sibling::*[contains(normalize-space(),'RUSH')]]",
-    // );
-
-    // this.prescanCheckbox = By.xpath(
-    //   "//label[contains(normalize-space(),'PRESCAN')]//input[@type='checkbox'] | " +
-    //     "//input[@type='checkbox'][following-sibling::*[contains(normalize-space(),'PRESCAN')]]",
-    // );
-
-    // this.postscanCheckbox = By.xpath(
-    //   "//label[contains(normalize-space(),'POSTSCAN')]//input[@type='checkbox'] | " +
-    //     "//input[@type='checkbox'][following-sibling::*[contains(normalize-space(),'POSTSCAN')]]",
-    // );
-
-    // ==========================================
-// ADDITIONAL SERVICES
-// ==========================================
-
+    
 this.rushCheckbox = By.css(
     'input[type="checkbox"][ng-model="newDocument.isRush"]'
 );
@@ -754,105 +732,140 @@ this.postscanCheckbox = By.css(
     console.log(`✓ Document Type selected: ${documentTypeName}`);
 }
 
-  // =====================================================
-  // Checkbox helper
-  // =====================================================
-
   // async checkCheckbox(locator, name) {
+
   //   console.log(`Selecting ${name}...`);
 
-  //   const checkbox = await this.waitForElement(locator);
+  //   // 1. Make sure any previous loading is completely finished
+  //   await this.waitForLoadingToFinish();
 
+  //   // 2. Locate checkbox
+  //   const checkbox = await this.driver.wait(
+  //       until.elementLocated(locator),
+  //       30000,
+  //       `${name} checkbox was not found`
+  //   );
+
+  //   // 3. Wait until checkbox is visible
+  //   await this.driver.wait(
+  //       until.elementIsVisible(checkbox),
+  //       10000,
+  //       `${name} checkbox is not visible`
+  //   );
+
+  //   // 4. Scroll checkbox into view
+  //   await this.driver.executeScript(
+  //       "arguments[0].scrollIntoView({block: 'center'});",
+  //       checkbox
+  //   );
+
+  //   await this.driver.sleep(300);
+
+  //   // 5. IMPORTANT: check spinner again immediately before click
+  //   await this.waitForLoadingToFinish();
+
+  //   // 6. Check current state
   //   if (!(await checkbox.isSelected())) {
-  //     await checkbox.click();
 
-  //     await this.driver.sleep(1000);
+  //       try {
 
-  //     await this.waitForLoadingToFinish();
+  //           await checkbox.click();
+
+  //       } catch (error) {
+
+  //           if (error.name === "ElementClickInterceptedError") {
+
+  //               console.log(
+  //                   `⚠ ${name} click intercepted. Waiting for spinner...`
+  //               );
+
+  //               // Wait for overlay to disappear
+  //               await this.waitForLoadingToFinish();
+
+  //               // Re-find element because Angular may have recreated it
+  //               const freshCheckbox =
+  //                   await this.driver.findElement(locator);
+
+  //               await this.driver.executeScript(
+  //                   "arguments[0].scrollIntoView({block: 'center'});",
+  //                   freshCheckbox
+  //               );
+
+  //               await this.driver.sleep(300);
+
+  //               await this.waitForLoadingToFinish();
+
+  //               await freshCheckbox.click();
+
+  //           } else {
+  //               throw error;
+  //           }
+  //       }
   //   }
 
-  //   console.log(`✓ ${name} selected.`);
+  //   console.log(`✓ ${name} selected`);
+
+  //   // 7. Wait for fee calculation triggered by checkbox
+  //   await this.driver.sleep(500);
+
+  //   await this.waitForLoadingToFinish();
   // }
-
-  async checkCheckbox(locator, name) {
-
-    console.log(`Selecting ${name}...`);
-
-    // 1. Make sure any previous loading is completely finished
-    await this.waitForLoadingToFinish();
-
-    // 2. Locate checkbox
-    const checkbox = await this.driver.wait(
-        until.elementLocated(locator),
-        30000,
-        `${name} checkbox was not found`
-    );
-
-    // 3. Wait until checkbox is visible
-    await this.driver.wait(
-        until.elementIsVisible(checkbox),
-        10000,
-        `${name} checkbox is not visible`
-    );
-
-    // 4. Scroll checkbox into view
-    await this.driver.executeScript(
-        "arguments[0].scrollIntoView({block: 'center'});",
-        checkbox
-    );
-
-    await this.driver.sleep(300);
-
-    // 5. IMPORTANT: check spinner again immediately before click
-    await this.waitForLoadingToFinish();
-
-    // 6. Check current state
-    if (!(await checkbox.isSelected())) {
-
-        try {
-
-            await checkbox.click();
-
-        } catch (error) {
-
-            if (error.name === "ElementClickInterceptedError") {
-
-                console.log(
-                    `⚠ ${name} click intercepted. Waiting for spinner...`
-                );
-
-                // Wait for overlay to disappear
-                await this.waitForLoadingToFinish();
-
-                // Re-find element because Angular may have recreated it
-                const freshCheckbox =
-                    await this.driver.findElement(locator);
-
-                await this.driver.executeScript(
-                    "arguments[0].scrollIntoView({block: 'center'});",
-                    freshCheckbox
-                );
-
-                await this.driver.sleep(300);
-
-                await this.waitForLoadingToFinish();
-
-                await freshCheckbox.click();
-
-            } else {
-                throw error;
-            }
-        }
-    }
-
-    console.log(`✓ ${name} selected`);
-
-    // 7. Wait for fee calculation triggered by checkbox
-    await this.driver.sleep(500);
-
-    await this.waitForLoadingToFinish();
-  }
   
+
+
+async checkCheckbox(locator, name) {
+  console.log(`Selecting ${name}...`);
+
+  // Wait for the checkbox to exist and become visible.
+  let checkbox = await this.driver.wait(
+    until.elementLocated(locator),
+    30000,
+    `${name} checkbox was not found`
+  );
+
+  await this.driver.wait(
+    until.elementIsVisible(checkbox),
+    15000,
+    `${name} checkbox is not visible`
+  );
+
+  // Scroll the checkbox into view.
+  await this.driver.executeScript(
+    "arguments[0].scrollIntoView({block: 'center'});",
+    checkbox
+  );
+
+  // Re-find it because Angular may replace the element.
+  checkbox = await this.driver.findElement(locator);
+
+  if (!(await checkbox.isSelected())) {
+    // JavaScript click avoids ElementClickInterceptedError
+    // when another visual element overlaps the checkbox.
+    await this.driver.executeScript(
+      "arguments[0].click();",
+      checkbox
+    );
+  }
+
+  // Verify the checkbox state instead of relying on a fixed sleep.
+  await this.driver.wait(
+    async () => {
+      try {
+        const current = await this.driver.findElement(locator);
+        return await current.isSelected();
+      } catch (error) {
+        return false;
+      }
+    },
+    15000,
+    `${name} checkbox was not selected`
+  );
+
+  console.log(`✓ ${name} selected`);
+
+  // Allow the application to finish recalculating fees.
+  await this.driver.sleep(500);
+}
 
   // =====================================================
   // Additional Services

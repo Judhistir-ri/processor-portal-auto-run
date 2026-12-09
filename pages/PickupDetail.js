@@ -39,35 +39,22 @@ class PickupDetail {
 
     }
 
-    async waitForLoadingToFinish(timeout = 60000) {
+    async waitForLoadingToFinish(timeout = 90000) {
         await this.driver.wait(async () => {
             return this.driver.executeScript(() => {
-                const selectors = [
-                    ".loading-spiner-holder",
-                    ".loading",
-                    ".loader",
-                    ".spinner",
-                    ".loading-spinner",
-                    ".preloader"
-                ];
-
-                return selectors.every(selector =>
-                    Array.from(
-                        document.querySelectorAll(selector)
-                    ).every(el => {
-                        const style = getComputedStyle(el);
-
-                        return (
-                            style.display === "none" ||
-                            style.visibility === "hidden" ||
-                            style.opacity === "0" ||
-                            el.offsetWidth === 0 ||
-                            el.offsetHeight === 0
-                        );
-                    })
-                );
+                const overlays = Array.from(document.querySelectorAll(
+                    ".loading-spiner-holder.theme-loading-spiner-holder"
+                ));
+                return overlays.every((element) => {
+                    const style = window.getComputedStyle(element);
+                    const rect = element.getBoundingClientRect();
+                    return style.display === "none" ||
+                        style.visibility === "hidden" ||
+                        Number(style.opacity) === 0 ||
+                        rect.width === 0 || rect.height === 0;
+                });
             });
-        }, timeout, "Loading spinner did not disappear.");
+        }, timeout, "Pickup loading overlay remained visible.");
     }
 
     // async waitForLoadingToFinish(timeout = 60000) {

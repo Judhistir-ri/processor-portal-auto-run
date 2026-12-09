@@ -19,7 +19,8 @@ after(async function () {
   const { until, By } = require("selenium-webdriver");
   const fs = require("fs");
   const path = require("path");
-  const os = require("os");
+  const { DOWNLOAD_DIR, ensureDownloadDir } = require("../../utils/downloads");
+  ensureDownloadDir();
 
   const getDriver = require("../../utils/driver");
 
@@ -416,8 +417,8 @@ after(async function () {
         console.log("\n========== TC_EXP_113 - PRINT COVER SHEET ==========");
         await expectedDetailsPage.clickTab("documentDetails");
 
-        // Windows default Downloads folder
-        const downloadDir = path.join(os.homedir(), "Downloads");
+        // Shared local/CI download directory
+        const downloadDir = DOWNLOAD_DIR;
 
         // Record files before clicking
         const filesBefore = new Set(fs.readdirSync(downloadDir));
@@ -465,7 +466,7 @@ after(async function () {
             return newPdf && !downloading;
           },
           60000,
-          "No new PDF found in the Windows Downloads folder."
+          "No new PDF found in the configured download directory."
         );
 
         // Find downloaded PDF
@@ -2687,7 +2688,7 @@ it("TC_EXP_011 - Verify document status message and background based on attachme
       it("TC_EXP_0330 - Verify Export Transaction Reports downloads an Excel file", async function () {
         this.timeout(120000);
 
-        const downloadsDirectory = path.join(os.homedir(), "Downloads");
+        const downloadsDirectory = DOWNLOAD_DIR;
 
         // Ensure the Downloads folder exists.
         if (!fs.existsSync(downloadsDirectory)) {
@@ -3248,7 +3249,7 @@ it("TC_EXP_011 - Verify document status message and background based on attachme
     describe("DropOff Page - Queue and Courier Functional Tests", function () {
       this.timeout(600000);
 
-      const downloadsDirectory = path.join(os.homedir(), "Downloads");
+      const downloadsDirectory = DOWNLOAD_DIR;
 
       // =========================================================
       // Helper 1 - Get existing downloaded files
@@ -5867,7 +5868,7 @@ it("TC_EXP_011 - Verify document status message and background based on attachme
       // ------------------------------------------------
 
       function getDownloadDir() {
-        return path.join(os.homedir(), "Downloads");
+        return ensureDownloadDir();
       }
 
       // ------------------------------------------------
@@ -9357,13 +9358,7 @@ it("TC_EXP_011 - Verify document status message and background based on attachme
       });
 
       function getDownloadDir() {
-        const downloadDir =
-          process.env.DOWNLOAD_DIR || path.join(os.homedir(), "Downloads");
-
-        // Create the folder if it does not exist.
-        fs.mkdirSync(downloadDir, { recursive: true });
-
-        return downloadDir;
+        return ensureDownloadDir();
       }
 
       async function verifyExport(section, clickExport, testName) {
@@ -11325,12 +11320,7 @@ it("TC_EXP_011 - Verify document status message and background based on attachme
       });
 
       // Use the same download directory configured in driver.js.
-      const downloadDir = path.resolve(process.cwd(), "Downloads");
-
-      // Create the directory if it does not exist.
-      await fs.promises.mkdir(downloadDir, {
-        recursive: true,
-      });
+      const downloadDir = ensureDownloadDir();
 
       console.log("\n==========================================");
       console.log("TC_GS_015 - EXPORT TO EXCEL");

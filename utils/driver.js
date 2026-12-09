@@ -1,12 +1,11 @@
-const {
-    Builder,
-    By,
-    until
-} = require("selenium-webdriver");
+
+const { Builder } = require("selenium-webdriver");
 
 const chrome = require("selenium-webdriver/chrome");
 const firefox = require("selenium-webdriver/firefox");
 const edge = require("selenium-webdriver/edge");
+
+const { DOWNLOAD_DIR, ensureDownloadDir } = require("./downloads");
 
 require("dotenv").config();
 
@@ -14,6 +13,14 @@ async function getDriver() {
 
     const browser =
         (process.env.BROWSER || "chrome").toLowerCase();
+
+    // =====================================================
+    // DOWNLOAD DIRECTORY
+    // =====================================================
+
+    ensureDownloadDir();
+
+    console.log("Download directory:", DOWNLOAD_DIR);
 
     console.log("==========================================");
     console.log("Starting Browser:", browser);
@@ -37,12 +44,19 @@ async function getDriver() {
             "--no-sandbox",
             "--window-size=1920,1080"
         );
-        
+
         // Run headless in GitHub Actions.
-        // Keep normal visible Chrome when running locally.
         if (process.env.CI === "true") {
             options.addArguments("--headless=new");
         }
+
+        // Configure Chrome download directory.
+        options.setUserPreferences({
+            "download.default_directory": DOWNLOAD_DIR,
+            "download.prompt_for_download": false,
+            "download.directory_upgrade": true,
+            "plugins.always_open_pdf_externally": true
+        });
 
         builder
             .forBrowser("chrome")
@@ -109,11 +123,8 @@ async function getDriver() {
     // =====================================================
 
     await driver.manage().setTimeouts({
-
         implicit: 5000,
-
         pageLoad: 60000,
-
         script: 60000
     });
 
@@ -122,14 +133,15 @@ async function getDriver() {
     // =====================================================
 
     try {
-
-        await driver.manage().window().maximize();
-
+        if (process.env.CI === "true") {
+            await driver.manage().window().setRect({
+                width: 1920, height: 1080, x: 0, y: 0
+            });
+        } else {
+            await driver.manage().window().maximize();
+        }
     } catch (error) {
-
-        console.log(
-            "Window maximize not supported. Continuing..."
-        );
+        console.warn("Could not set browser window size:", error.message);
     }
 
     console.log(

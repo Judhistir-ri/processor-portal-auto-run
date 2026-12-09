@@ -108,40 +108,50 @@ class DropOffDetail {
     );
   }
 
-  async waitForLoadingToFinish(timeout = 120000) {
-    await this.driver.wait(
-      async () => {
-        return await this.driver.executeScript(() => {
-          const selectors = [
-            ".loading-spiner-holder.theme-loading-spiner-holder",
-            ".loading",
-            ".loader",
-            ".spinner",
-            ".loading-spinner",
-            ".preloader",
-          ];
+  async waitForLoadingToFinish(timeout = 90000) {
+    try {
+      await this.driver.wait(
+        async () => {
+          return this.driver.executeScript(() => {
+            const overlays = Array.from(
+              document.querySelectorAll(
+                ".loading-spiner-holder.theme-loading-spiner-holder"
+              )
+            );
 
-          for (const selector of selectors) {
-            for (const element of document.querySelectorAll(selector)) {
+            return overlays.every((element) => {
               const style = window.getComputedStyle(element);
-
-              const visible =
-                style.display !== "none" &&
-                style.visibility !== "hidden" &&
-                style.opacity !== "0" &&
-                element.offsetWidth > 0 &&
-                element.offsetHeight > 0;
-
-              if (visible) return false;
-            }
-          }
-
-          return true;
-        });
-      },
-      timeout,
-      "Loading spinner did not disappear.",
-    );
+              const rect = element.getBoundingClientRect();
+              return (
+                style.display === "none" ||
+                style.visibility === "hidden" ||
+                Number(style.opacity) === 0 ||
+                rect.width === 0 ||
+                rect.height === 0
+              );
+            });
+          });
+        },
+        timeout,
+        "DropOff loading overlay remained visible."
+      );
+    } catch (error) {
+      const state = await this.driver.executeScript(() => {
+        return Array.from(
+          document.querySelectorAll(
+            ".loading-spiner-holder.theme-loading-spiner-holder"
+          )
+        ).map((element) => ({
+          display: getComputedStyle(element).display,
+          visibility: getComputedStyle(element).visibility,
+          opacity: getComputedStyle(element).opacity,
+          text: (element.innerText || "").trim().slice(0, 160)
+        }));
+      }).catch(() => []);
+      throw new Error(
+        `${error.message} Current DropOff overlay state: ${JSON.stringify(state)}`
+      );
+    }
   }
 
   // =========================================================
