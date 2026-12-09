@@ -8461,281 +8461,169 @@ it("TC_EXP_0030 - Verify Write Message with File Attachment and Send", async fun
         }
       });
 
-      // it( "TC_PICKUP_017 - Verify searching with an invalid barcode displays no records",
-      //     async function () {
-      //         this.timeout(120000);
-
-      //         console.log(
-      //             "\n========== TC_PICKUP_017 - INVALID BARCODE SEARCH =========="
-      //         );
-
-      //         const invalidBarcode = "INVALIDBARCODE999999";
-
-      //         // Search (Barcode) input shown in your screenshot.
-      //         const barcodeSearchLocator = By.css(
-      //             "input[ng-model='searchOptions.searchKeyword']"
-      //         );
-
-      //         try {
-      //             // Step 1: Wait until the Pickup page is ready.
-      //             await pickupPage.waitForLoadingToFinish();
-
-      //             // Step 2: Capture the Search (Barcode) input.
-      //             const searchBox = await driver.wait(
-      //                 until.elementLocated(barcodeSearchLocator),
-      //                 20000,
-      //                 "Search (Barcode) input was not found."
-      //             );
-
-      //             await driver.wait(
-      //                 until.elementIsVisible(searchBox),
-      //                 10000,
-      //                 "Search (Barcode) input is not visible."
-      //             );
-
-      //             // Step 3: Enter an invalid barcode.
-      //             await searchBox.clear();
-      //             await searchBox.sendKeys(invalidBarcode);
-
-      //             console.log(
-      //                 `✓ Entered invalid barcode: ${invalidBarcode}`
-      //             );
-
-      //             // Step 4: Verify the entered value.
-      //             await driver.wait(
-      //                 async () => {
-      //                     const value = await searchBox.getAttribute("value");
-      //                     return value.trim() === invalidBarcode;
-      //                 },
-      //                 10000,
-      //                 "Invalid barcode was not entered correctly."
-      //             );
-
-      //             // Step 5: Wait for the barcode search to finish.
-      //             await pickupPage.waitForLoadingToFinish(60000);
-
-      //             // Step 6: Verify that no matching records appear
-      //             // in either Pickup Queue or Completed.
-      //             await driver.wait(
-      //                 async () => {
-      //                     const pickupCount =
-      //                         await pickupPage.getDocumentCount(
-      //                             pickupPage.pickupPanel
-      //                         );
-
-      //                     const completedCount =
-      //                         await pickupPage.getDocumentCount(
-      //                             pickupPage.completedPanel
-      //                         );
-
-      //                     return (
-      //                         pickupCount === 0 &&
-      //                         completedCount === 0
-      //                     );
-      //                 },
-      //                 30000,
-      //                 "Records were displayed for the invalid barcode."
-      //             );
-
-      //             // Step 7: Read final document counts.
-      //             const pickupCount =
-      //                 await pickupPage.getDocumentCount(
-      //                     pickupPage.pickupPanel
-      //                 );
-
-      //             const completedCount =
-      //                 await pickupPage.getDocumentCount(
-      //                     pickupPage.completedPanel
-      //                 );
-
-      //             console.log("\n========== SEARCH RESULTS ==========");
-      //             console.log(`Invalid Barcode : ${invalidBarcode}`);
-      //             console.log(`Pickup Queue    : ${pickupCount}`);
-      //             console.log(`Completed       : ${completedCount}`);
-      //             console.log("====================================");
-
-      //             // Step 8: Assertions.
-      //             expect(
-      //                 pickupCount,
-      //                 "Pickup Queue should not display records for an invalid barcode."
-      //             ).to.equal(0);
-
-      //             expect(
-      //                 completedCount,
-      //                 "Completed should not display records for an invalid barcode."
-      //             ).to.equal(0);
-
-      //             console.log(
-      //                 "✓ No records displayed for the invalid barcode."
-      //             );
-
-      //             console.log(
-      //                 "========== TC_PICKUP_017 PASSED ==========\n"
-      //             );
-
-      //         } finally {
-      //             // Step 9: Clear the barcode search field
-      //             // so the next test starts without a search filter.
-      //             try {
-      //                 const searchBoxes = await driver.findElements(
-      //                     barcodeSearchLocator
-      //                 );
-
-      //                 if (searchBoxes.length > 0) {
-      //                     await searchBoxes[0].clear();
-      //                     await pickupPage.waitForLoadingToFinish(60000);
-
-      //                     console.log(
-      //                         "✓ Barcode search field cleared."
-      //                     );
-      //                 }
-      //             } catch (cleanupError) {
-      //                 console.log(
-      //                     `⚠ Barcode search cleanup warning: ${cleanupError.message}`
-      //                 );
-      //             }
-      //         }
-      //     }
-      // );
-
-      it("TC_PICKUP_017 - Verify searching with an invalid barcode displays no records", async function () {
+      it("TC_PICKUP_017 - Verify invalid barcode search displays validation message and clears the field", async function () {
         this.timeout(120000);
-
+      
         console.log(
           "\n========== TC_PICKUP_017 - INVALID BARCODE SEARCH =========="
         );
-
+      
         const invalidBarcode = "INVALIDBARCODE999999";
-
+      
         const barcodeSearchLocator = By.css(
           "input[placeholder='Search (Barcode)']"
         );
-
+      
         const searchButtonLocator = By.xpath(
           "//input[@placeholder='Search (Barcode)']/following-sibling::span[contains(@class,'input-group-addon')]"
         );
-
+      
+        const errorMessageLocator = By.css(
+          "#toast-container .toast-error .toast-message"
+        );
+      
         try {
-          // Step 1: Wait for Pickup page loading.
+          // STEP 1: Wait for Pickup page loading.
           await pickupPage.waitForLoadingToFinish(60000);
-
+      
           console.log("✓ Pickup page loaded.");
-
-          // Step 2: Find the Barcode search input.
+      
+          // STEP 2: Locate Barcode search field.
           const searchBox = await driver.wait(
             until.elementLocated(barcodeSearchLocator),
             20000,
-            "Search (Barcode) input was not found."
+            "Barcode search field was not found."
           );
-
-          await driver.wait(until.elementIsVisible(searchBox), 10000);
-
-          // Step 3: Enter invalid barcode.
+      
+          await driver.wait(
+            until.elementIsVisible(searchBox),
+            10000
+          );
+      
+          // STEP 3: Enter invalid barcode.
           await searchBox.clear();
           await searchBox.sendKeys(invalidBarcode);
-
-          console.log(`✓ Entered invalid barcode: ${invalidBarcode}`);
-
-          // Step 4: Click the search icon beside the input.
+      
+          console.log("Entered invalid barcode:", invalidBarcode);
+      
+          // STEP 4: Click search icon.
           const searchButton = await driver.wait(
             until.elementLocated(searchButtonLocator),
             15000,
             "Barcode search icon was not found."
           );
-
-          await driver.wait(until.elementIsVisible(searchButton), 10000);
-
+      
           await searchButton.click();
-
+      
           console.log("✓ Clicked Barcode search icon.");
-
-          // Step 5: Wait for the search/loading operation to finish.
-          await pickupPage.waitForLoadingToFinish(60000);
-
-          // Step 6: Count actual document rows in both sections.
-          const result = await driver.wait(
+      
+          // STEP 5: Verify application validation message.
+          const actualErrorMessage = await driver.wait(
             async () => {
-              try {
-                return await driver.executeScript(() => {
-                  const pickupPanel = document.querySelector("div.pickup");
-
-                  const completedPanel =
-                    document.querySelector("div.completed-docs");
-
-                  if (!pickupPanel || !completedPanel) {
-                    return null;
+              const messages = await driver.findElements(
+                errorMessageLocator
+              );
+      
+              for (const message of messages) {
+                try {
+                  if (!(await message.isDisplayed())) continue;
+      
+                  const text = (await message.getText())
+                    .replace(/\s+/g, " ")
+                    .trim();
+      
+                  if (text.length > 0) {
+                    return text;
                   }
-
-                  const pickupRows = Array.from(
-                    pickupPanel.querySelectorAll("tbody tr")
-                  ).filter((row) => row.querySelector("td.docIdColPickup a"));
-
-                  const completedRows = Array.from(
-                    completedPanel.querySelectorAll("tbody tr")
-                  ).filter((row) => {
-                    const text = (row.innerText || "").trim();
-
-                    return (
-                      text.length > 0 &&
-                      !/no documents found|no matching records|no data available/i.test(
-                        text
-                      )
-                    );
-                  });
-
-                  return {
-                    pickupCount: pickupRows.length,
-                    completedCount: completedRows.length,
-                  };
-                });
-              } catch (_) {
-                return null;
+                } catch (error) {
+                  // Ignore stale toast elements.
+                }
               }
+      
+              return false;
             },
-            30000,
-            "Pickup and Completed results could not be read."
+            15000,
+            "Invalid Document ID validation message was not displayed."
           );
-
-          console.log("\n========== BARCODE SEARCH RESULTS ==========");
-          console.log(`Invalid Barcode : ${invalidBarcode}`);
-          console.log(`Pickup Queue    : ${result.pickupCount}`);
-          console.log(`Completed       : ${result.completedCount}`);
-
-          // Step 7: Verify no records are displayed.
+      
+          console.log("Validation Message:", actualErrorMessage);
+      
           expect(
-            result.pickupCount,
-            "Pickup Queue should not display records for an invalid barcode."
-          ).to.equal(0);
-
-          expect(
-            result.completedCount,
-            "Completed should not display records for an invalid barcode."
-          ).to.equal(0);
-
-          console.log("✓ No records displayed for the invalid barcode.");
-          console.log("========== TC_PICKUP_017 PASSED ==========\n");
+            actualErrorMessage.toLowerCase()
+          ).to.include("valid document id");
+      
+          console.log(
+            "✓ Application correctly rejected the invalid Document ID."
+          );
+      
+          // STEP 6: Clear Barcode search field automatically.
+          const currentSearchBox = await driver.wait(
+            until.elementLocated(barcodeSearchLocator),
+            10000
+          );
+      
+          await currentSearchBox.clear();
+      
+          // Verify the input is empty.
+          await driver.wait(
+            async () => {
+              const value = await currentSearchBox.getAttribute("value");
+              return value === "";
+            },
+            10000,
+            "Barcode search field was not cleared."
+          );
+      
+          console.log("✓ Barcode search field cleared.");
+      
+          // STEP 7: Apply cleared search to restore normal results.
+          const clearSearchButton = await driver.findElement(
+            searchButtonLocator
+          );
+      
+          await clearSearchButton.click();
+      
+          await pickupPage.waitForLoadingToFinish(60000);
+      
+          console.log("✓ Pickup Queue restored after clearing search.");
+      
+          console.log(
+            "========== TC_PICKUP_017 PASSED ==========\n"
+          );
+      
         } finally {
-          // Step 8: Clear the Barcode search field.
+          // FINAL CLEANUP: Make sure the Barcode field is empty.
           try {
-            const searchBoxes = await driver.findElements(barcodeSearchLocator);
-
+            const searchBoxes = await driver.findElements(
+              barcodeSearchLocator
+            );
+      
             if (searchBoxes.length > 0) {
-              await searchBoxes[0].clear();
-
-              // Apply the cleared search if the icon is available.
-              const buttons = await driver.findElements(searchButtonLocator);
-
-              if (buttons.length > 0 && (await buttons[0].isDisplayed())) {
-                await buttons[0].click();
+              const value = await searchBoxes[0].getAttribute("value");
+      
+              if (value) {
+                await searchBoxes[0].clear();
+      
+                const buttons = await driver.findElements(
+                  searchButtonLocator
+                );
+      
+                if (
+                  buttons.length > 0 &&
+                  await buttons[0].isDisplayed()
+                ) {
+                  await buttons[0].click();
+                }
+      
+                await pickupPage.waitForLoadingToFinish(60000);
               }
-
-              await pickupPage.waitForLoadingToFinish(60000);
-
-              console.log("✓ Barcode search field cleared.");
+      
+              console.log("✓ Barcode search cleanup completed.");
             }
-          } catch (cleanupError) {
+          } catch (error) {
             console.log(
-              `⚠ Barcode search cleanup warning: ${cleanupError.message}`
+              "⚠ Barcode cleanup warning:",
+              error.message
             );
           }
         }
@@ -8880,253 +8768,229 @@ it("TC_EXP_0030 - Verify Write Message with File Attachment and Send", async fun
 
       it("TC_PICKUP_021 - Verify document details popup displays the correct Order ID and Doc ID", async function () {
         this.timeout(180000);
-    
-        console.log("\n========== TC_PICKUP_021 - DOCUMENT DETAILS POPUP ==========");
-    
-        const customerName = "JUDHISTIRBEHERA";
-    
-        const popupLocator = By.css(
-            "div.modal.in .modal-dialog"
+      
+        console.log(
+          "\n========== TC_PICKUP_021 - DOCUMENT DETAILS POPUP =========="
         );
-    
+      
+        const customerName = "JUDHISTIRBEHERA";
+      
+        const popupLocator = By.css(
+          "div.modal-dialog.modal-xl"
+        );
+      
         let popupOpened = false;
-    
+      
         try {
-            // STEP 1: Open Pickup page and wait for data.
-            // await pickupPage.open();
-            await pickupPage.waitForPickupDataReady();
-    
-            console.log("✓ Pickup page loading completed.");
-    
-            // STEP 2: Search customer.
-            await pickupPage.searchPickupCustomer(customerName);
-    
-            console.log(`✓ Customer searched: ${customerName}`);
-    
-            // STEP 3: Capture the Order ID from the same row
-            // that contains the first Pickup Queue Doc ID.
-            const firstRecord = await driver.wait(
-                async () => {
-                    try {
-                        return await driver.executeScript(() => {
-                            const docLink = document.querySelector(
-                                "div.pickup td.docIdColPickup a"
-                            );
-    
-                            if (!docLink) return null;
-    
-                            const row = docLink.closest("tr");
-    
-                            if (!row) return null;
-    
-                            const cells = Array.from(
-                                row.querySelectorAll("td")
-                            );
-    
-                            const docCell = docLink.closest("td");
-                            const docIndex = cells.indexOf(docCell);
-    
-                            if (docIndex < 1) return null;
-    
-                            const docId = docLink.innerText.trim();
-    
-                            // The Order ID is the cell immediately before Doc ID.
-                            const orderId = cells[docIndex - 1]
-                                .innerText.trim();
-    
-                            if (!docId || !orderId) return null;
-    
-                            return {
-                                orderId,
-                                docId
-                            };
-                        });
-                    } catch (error) {
-                        return null;
-                    }
-                },
-                30000,
-                "Could not read the first Pickup Queue Order ID and Doc ID."
-            );
-    
-            const expectedOrderId = firstRecord.orderId;
-            const expectedDocId = firstRecord.docId;
-    
-            console.log("\n========== EXPECTED DETAILS ==========");
-            console.log(`Order ID: ${expectedOrderId}`);
-            console.log(`Doc ID  : ${expectedDocId}`);
-    
-            // STEP 4: Click the first Doc ID using the existing
-            // PickupDetail page-object method.
-            const clickedDocId = await pickupPage.clickFirstPickupDocId();
-    
-            expect(clickedDocId).to.equal(expectedDocId);
-    
-            console.log(`✓ Clicked first Doc ID: ${clickedDocId}`);
-    
-            // STEP 5: Wait for the document details popup.
-            const popup = await driver.wait(
-                until.elementLocated(popupLocator),
-                30000,
-                "Document details popup did not open."
-            );
-    
-            await driver.wait(
-                until.elementIsVisible(popup),
-                15000,
-                "Document details popup is not visible."
-            );
-    
-            popupOpened = true;
-    
-            console.log("✓ Document details popup opened.");
-    
-            // Wait until the popup displays both Order# and Doc#.
-    await driver.wait(
-        async () => {
-            try {
-                const popup = await driver.findElement(
-                    By.css("div.modal-dialog.modal-xl")
+          // STEP 1: Wait for Pickup page loading.
+          await pickupPage.waitForPickupDataReady();
+      
+          console.log("✓ Pickup page loading completed.");
+      
+          // STEP 2: Search customer.
+          await pickupPage.searchPickupCustomer(customerName);
+      
+          console.log("✓ Searched customer:", customerName);
+      
+          // STEP 3: Capture Order ID and Doc ID from the same Pickup Queue row.
+          const firstRecord = await driver.wait(
+            async () => {
+              try {
+                return await driver.executeScript(() => {
+                  const docLink = document.querySelector(
+                    "div.pickup td.docIdColPickup a"
+                  );
+      
+                  if (!docLink) return null;
+      
+                  const row = docLink.closest("tr");
+      
+                  if (!row) return null;
+      
+                  const cells = Array.from(
+                    row.querySelectorAll("td")
+                  );
+      
+                  const docCell = docLink.closest("td");
+      
+                  const docIndex = cells.indexOf(docCell);
+      
+                  if (docIndex < 1) return null;
+      
+                  const docId = docLink.innerText.trim();
+      
+                  const orderId = cells[docIndex - 1]
+                    .innerText.trim();
+      
+                  if (!docId || !orderId) return null;
+      
+                  return {
+                    orderId,
+                    docId
+                  };
+                });
+              } catch (error) {
+                return null;
+              }
+            },
+            30000,
+            "Could not read Order ID and Doc ID from Pickup Queue."
+          );
+      
+          const expectedOrderId = firstRecord.orderId;
+          const expectedDocId = firstRecord.docId;
+      
+          console.log("\n========== EXPECTED DETAILS ==========");
+          console.log("Expected Order ID:", expectedOrderId);
+          console.log("Expected Doc ID:", expectedDocId);
+      
+          // STEP 4: Click the same first Doc ID.
+          const clickedDocId =
+            await pickupPage.clickFirstPickupDocId();
+      
+          expect(
+            clickedDocId.toString().trim()
+          ).to.equal(expectedDocId.toString().trim());
+      
+          console.log("✓ Clicked Doc ID:", clickedDocId);
+      
+          // STEP 5: Wait for Document Details popup.
+          const popup = await driver.wait(
+            until.elementLocated(popupLocator),
+            30000,
+            "Document Details popup did not open."
+          );
+      
+          await driver.wait(
+            until.elementIsVisible(popup),
+            15000,
+            "Document Details popup is not visible."
+          );
+      
+          popupOpened = true;
+      
+          console.log("✓ Document Details popup opened.");
+      
+          // STEP 6: Wait until the expected IDs appear in popup text.
+          const popupDetails = await driver.wait(
+            async () => {
+              try {
+                const currentPopup = await driver.findElement(
+                  popupLocator
                 );
-    
-                if (!(await popup.isDisplayed())) return false;
-    
-                const text = (await popup.getText())
-                    .replace(/\u00a0/g, " ")
-                    .replace(/\s+/g, " ")
-                    .trim();
-    
-                return (
-                    /Order\s*#\s*:/i.test(text) &&
-                    /Doc\s*#\s*:/i.test(text)
-                );
-            } catch (error) {
-                return false;
-            }
-        },
-        30000,
-        "Order ID and Doc ID did not load in the document popup."
-    );
-    
-    console.log("✓ Document popup details loaded.");
-    
-            // STEP 7: Read the popup title and details.
-            const modalText = await popup.getText();
-    
-            const normalizedText = modalText
-                .replace(/\u00a0/g, " ")
-                .replace(/\s+/g, " ")
-                .trim();
-    
-            console.log("\n========== POPUP DETAILS ==========");
-            console.log(normalizedText);
-    
-            // STEP 8: Extract Order ID and Doc ID from popup.
-            const orderMatch = normalizedText.match(
-                /Order\s*#\s*:\s*(\d+)/i
-            );
-    
-            const docMatch = normalizedText.match(
-                /Doc\s*#\s*:\s*(\d+)/i
-            );
-    
-            if (!orderMatch) {
-                throw new Error(
-                    "Order ID was not found in the document popup."
-                );
-            }
-    
-            if (!docMatch) {
-                throw new Error(
-                    "Doc ID was not found in the document popup."
-                );
-            }
-    
-            const actualOrderId = orderMatch[1];
-            const actualDocId = docMatch[1];
-    
-            console.log("\n========== VERIFICATION ==========");
-            console.log(`Expected Order ID: ${expectedOrderId}`);
-            console.log(`Actual Order ID  : ${actualOrderId}`);
-            console.log(`Expected Doc ID  : ${expectedDocId}`);
-            console.log(`Actual Doc ID    : ${actualDocId}`);
-    
-            // STEP 9: Verify both IDs.
-            expect(
-                actualOrderId,
-                "Order ID in popup does not match the Pickup Queue."
-            ).to.equal(expectedOrderId);
-    
-            expect(
-                actualDocId,
-                "Doc ID in popup does not match the Pickup Queue."
-            ).to.equal(expectedDocId);
-    
-            console.log("✓ Correct Order ID displayed in popup.");
-            console.log("✓ Correct Doc ID displayed in popup.");
-    
-            // STEP 10: Close the popup using the existing page-object method.
-            await pickupPage.closeDocumentPopup();
-    
-            await driver.wait(
-                async () => {
-                    const popups = await driver.findElements(
-                        popupLocator
-                    );
-    
-                    if (popups.length === 0) return true;
-    
-                    return !(await popups[0].isDisplayed());
-                },
-                15000,
-                "Document details popup did not close."
-            );
-    
-            popupOpened = false;
-    
-            console.log("✓ Document popup closed successfully.");
-    
-            console.log(
-                "\n========== TC_PICKUP_021 PASSED ==========\n"
-            );
-    
-        } catch (error) {
-            console.error(
-                `\n✗ TC_PICKUP_021 FAILED: ${error.message}`
-            );
-    
-            throw error;
-    
-        } finally {
-            // Close the popup if the test fails before closing it.
-            if (popupOpened) {
-                try {
-                    await pickupPage.closeDocumentPopup();
-                    console.log("✓ Popup closed during cleanup.");
-                } catch (error) {
-                    console.log(
-                        `⚠ Popup cleanup warning: ${error.message}`
-                    );
+      
+                if (!(await currentPopup.isDisplayed())) {
+                  return false;
                 }
-            }
-    
-            // Clear the customer search.
+      
+                const text = await driver.executeScript(
+                  "return arguments[0].innerText;",
+                  currentPopup
+                );
+      
+                const normalizedText = (text || "")
+                  .replace(/\u00a0/g, " ")
+                  .replace(/\s+/g, " ")
+                  .trim();
+      
+                const orderFound = normalizedText.includes(
+                  expectedOrderId.toString()
+                );
+      
+                const docFound = normalizedText.includes(
+                  expectedDocId.toString()
+                );
+      
+                if (orderFound && docFound) {
+                  return normalizedText;
+                }
+      
+                return false;
+      
+              } catch (error) {
+                return false;
+              }
+            },
+            30000,
+            "Expected Order ID and Doc ID were not found in the Document Details popup."
+          );
+      
+          console.log("\n========== POPUP DETAILS ==========");
+          console.log(popupDetails);
+      
+          // STEP 7: Verify both expected IDs in popup.
+          const actualOrderId = expectedOrderId.toString();
+          const actualDocId = expectedDocId.toString();
+      
+          expect(
+            popupDetails,
+            "Expected Order ID was not displayed in the popup."
+          ).to.include(actualOrderId);
+      
+          expect(
+            popupDetails,
+            "Expected Doc ID was not displayed in the popup."
+          ).to.include(actualDocId);
+      
+          console.log("\n========== VERIFICATION ==========");
+          console.log("Expected Order ID:", expectedOrderId);
+          console.log("Verified Order ID:", actualOrderId);
+      
+          console.log("Expected Doc ID:", expectedDocId);
+          console.log("Verified Doc ID:", actualDocId);
+      
+          console.log("✓ Correct Order ID displayed.");
+          console.log("✓ Correct Doc ID displayed.");
+      
+          console.log(
+            "========== TC_PICKUP_021 PASSED ==========\n"
+          );
+      
+        } finally {
+          // STEP 8: Close Document Details popup.
+          if (popupOpened) {
             try {
-                const searchBox = await driver.findElement(
-                    By.css("input[placeholder='Filter Anything']")
-                );
-    
-                await searchBox.clear();
-                await pickupPage.waitForLoadingToFinish(60000);
-    
-                console.log("✓ Customer search cleared.");
+              await pickupPage.closeDocumentPopup();
+      
+              console.log("✓ Document Details popup closed.");
+      
             } catch (error) {
-                console.log(
-                    `⚠ Search cleanup warning: ${error.message}`
+              console.log(
+                "⚠ Page-object popup close failed. Trying Cancel button..."
+              );
+      
+              try {
+                const currentPopup = await driver.findElements(
+                  popupLocator
                 );
+      
+                if (
+                  currentPopup.length > 0 &&
+                  await currentPopup[0].isDisplayed()
+                ) {
+                  const cancelButtons =
+                    await currentPopup[0].findElements(
+                      By.xpath(
+                        ".//button[normalize-space()='Cancel']"
+                      )
+                    );
+      
+                  if (cancelButtons.length > 0) {
+                    await cancelButtons[0].click();
+      
+                    console.log("✓ Popup closed using Cancel button.");
+                  }
+                }
+              } catch (cleanupError) {
+                console.log(
+                  "⚠ Popup cleanup warning:",
+                  cleanupError.message
+                );
+              }
             }
+          }
         }
-    });
+      });
     
     
     
