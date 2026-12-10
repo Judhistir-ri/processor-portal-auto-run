@@ -129,38 +129,105 @@ class ShipToCustomerPage {
         );
     }
 
+    // async searchOrder(orderId) {
+    //     // await this.waitForLoadingToFinish();
+    //     await this.waitForReadyToShipData();
+
+    //     const searchBox =
+    //         await this.driver.wait(
+    //             until.elementLocated(
+    //                 this.filterAnything
+    //             ),
+    //             30000
+    //         );
+
+    //     await this.driver.wait(
+    //         until.elementIsVisible(searchBox),
+    //         15000
+    //     );
+
+    //     await searchBox.clear();
+
+    //     await searchBox.sendKeys(
+    //         String(orderId)
+    //     );
+
+    //     await this.driver.sleep(1500);
+
+    //     await this.waitForLoadingToFinish();
+
+    //     await this.driver.wait(
+    //         until.elementLocated(
+    //             this.getOrderRow(orderId)
+    //         ),
+    //         60000
+    //     );
+    // }
+
     async searchOrder(orderId) {
-        // await this.waitForLoadingToFinish();
-        await this.waitForReadyToShipData();
-
-        const searchBox =
-            await this.driver.wait(
-                until.elementLocated(
-                    this.filterAnything
-                ),
-                30000
-            );
-
+        const expectedOrderId = String(orderId).trim();
+    
+        const searchBox = await this.driver.wait(
+            until.elementLocated(this.filterAnything),
+            60000
+        );
+    
         await this.driver.wait(
             until.elementIsVisible(searchBox),
-            15000
+            30000
         );
-
-        await searchBox.clear();
-
-        await searchBox.sendKeys(
-            String(orderId)
-        );
-
-        await this.driver.sleep(1500);
-
+    
+        // Wait for the application loading to finish.
         await this.waitForLoadingToFinish();
-
-        await this.driver.wait(
-            until.elementLocated(
-                this.getOrderRow(orderId)
-            ),
-            60000
+    
+        // Search and verify the exact order.
+        for (let attempt = 1; attempt <= 3; attempt++) {
+            console.log(
+                `Ship To Customer search attempt ${attempt}/3: ${expectedOrderId}`
+            );
+    
+            const box = await this.driver.findElement(this.filterAnything);
+    
+            await box.clear();
+            await box.sendKeys(expectedOrderId);
+    
+            // Allow Angular filtering/debounce to complete.
+            await this.driver.sleep(2000);
+            await this.waitForLoadingToFinish();
+    
+            try {
+                const row = await this.driver.wait(
+                    until.elementLocated(this.getOrderRow(expectedOrderId)),
+                    30000
+                );
+    
+                await this.driver.wait(
+                    until.elementIsVisible(row),
+                    15000
+                );
+    
+                const actualText = (await row.getText()).trim();
+    
+                if (actualText.includes(expectedOrderId)) {
+                    console.log(
+                        `Order ${expectedOrderId} found in Ready to Ship.`
+                    );
+                    return true;
+                }
+            } catch (error) {
+                console.log(
+                    `Order ${expectedOrderId} not found on attempt ${attempt}.`
+                );
+            }
+    
+            if (attempt < 3) {
+                await this.waitForLoadingToFinish();
+                await this.driver.sleep(3000);
+            }
+        }
+    
+        throw new Error(
+            `Order ${expectedOrderId} was not found in Ready to Ship after 3 search attempts.`
         );
     }
 
