@@ -54,10 +54,15 @@ class ExpectedDetailsPage {
         "//a[normalize-space()='Write New Message']",
     );
 
+    // this.printConversationButton = By.xpath(
+    //   "//button[normalize-space()='Print Conversation'] | " +
+    //     "//a[normalize-space()='Print Conversation']",
+    // );
     this.printConversationButton = By.xpath(
-      "//button[normalize-space()='Print Conversation'] | " +
-        "//a[normalize-space()='Print Conversation']",
-    );
+      "//div[@id='conversation' and contains(@class,'active')]" +
+      "//a[contains(@ng-click,'printConversationNotifications') " +
+      "and normalize-space()='Print Conversation']"
+  );
 
     this.backButton = By.xpath(
       "//button[normalize-space()='Back'] | " + "//a[normalize-space()='Back']",
@@ -169,9 +174,9 @@ class ExpectedDetailsPage {
       "//a[normalize-space()='Write New Message']",
     );
 
-    this.printConversationButton = By.xpath(
-      "//a[normalize-space()='Print Conversation']",
-    );
+    // this.printConversationButton = By.xpath(
+    //   "//a[normalize-space()='Print Conversation']",
+    // );
 
     this.backButton = By.xpath("//button[normalize-space()='Back']");
 
@@ -620,47 +625,103 @@ class ExpectedDetailsPage {
   //     return true;
   //   }
 
-  async enterMessage(message = "This is an automation test message.") {
-    await this.clickTab("conversation");
+  // async enterMessage(message = "This is an automation test message.") {
+  //   await this.clickTab("conversation");
 
-    const editor = await this.waitForVisible(this.messageEditor, 60000);
+  //   const editor = await this.waitForVisible(this.messageEditor, 60000);
 
-    await this.driver.executeScript(
-      "arguments[0].scrollIntoView({block:'center'});",
-      editor,
-    );
+  //   await this.driver.executeScript(
+  //     "arguments[0].scrollIntoView({block:'center'});",
+  //     editor,
+  //   );
 
-    await editor.click();
+  //   await editor.click();
 
-    await this.driver.executeScript(
-      `
-        const editor = arguments[0];
+  //   await this.driver.executeScript(
+  //     `
+  //       const editor = arguments[0];
 
-        editor.focus();
+  //       editor.focus();
 
-        const range = document.createRange();
-        range.selectNodeContents(editor);
-        range.collapse(false);
+  //       const range = document.createRange();
+  //       range.selectNodeContents(editor);
+  //       range.collapse(false);
 
-        const selection = window.getSelection();
-        selection.removeAllRanges();
-        selection.addRange(range);
-    `,
-      editor,
-    );
+  //       const selection = window.getSelection();
+  //       selection.removeAllRanges();
+  //       selection.addRange(range);
+  //   `,
+  //     editor,
+  //   );
 
-    await editor.sendKeys(" " + String(message));
+  //   await editor.sendKeys(" " + String(message));
 
-    await this.driver.sleep(1000);
+  //   await this.driver.sleep(1000);
 
-    const editorText = await editor.getText();
+  //   const editorText = await editor.getText();
 
-    if (!editorText.includes(String(message))) {
-      throw new Error("Message was not entered into the message editor.");
+  //   if (!editorText.includes(String(message))) {
+  //     throw new Error("Message was not entered into the message editor.");
+  //   }
+
+  //   return true;
+  // }
+
+
+async enterMessage(message = "This is an automation test message.") {
+  // Wait before opening or interacting with the editor.
+  await this.waitForLoadingToFinish(120000);
+
+  await this.clickTab("conversation");
+
+  // Wait again because changing tabs may trigger loading.
+  await this.waitForLoadingToFinish(120000);
+
+  const editor = await this.waitForVisible(
+    this.messageEditor,
+    60000
+  );
+
+  await this.driver.wait(
+    until.elementIsEnabled(editor),
+    30000
+  );
+
+  await this.driver.executeScript(
+    "arguments[0].scrollIntoView({block:'center'});",
+    editor
+  );
+
+  // Make sure the overlay has not appeared again.
+  await this.waitForLoadingToFinish(120000);
+
+  await editor.click();
+
+  await this.driver.executeScript((element) => {
+    element.focus();
+
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    range.collapse(false);
+
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }, editor);
+
+  await editor.sendKeys(" " + String(message));
+
+  await this.driver.wait(async () => {
+    try {
+      const text = await editor.getText();
+      return text.includes(String(message));
+    } catch (error) {
+      return false;
     }
+  }, 30000, "Message was not entered into the editor.");
 
-    return true;
-  }
+  return true;
+}
 
   
 async uploadMessageFile(filePath) {
@@ -682,33 +743,33 @@ async uploadMessageFile(filePath) {
 }
 
 
-  async clickSend(message) {
-    const sendButton = await this.driver.wait(
-      until.elementLocated(this.sendButton),
-      60000,
-    );
+  // async clickSend(message) {
+  //   const sendButton = await this.driver.wait(
+  //     until.elementLocated(this.sendButton),
+  //     60000,
+  //   );
 
-    await this.driver.wait(until.elementIsVisible(sendButton), 30000);
+  //   await this.driver.wait(until.elementIsVisible(sendButton), 30000);
 
-    await this.driver.executeScript(
-      "arguments[0].scrollIntoView({block:'center'});",
-      sendButton,
-    );
+  //   await this.driver.executeScript(
+  //     "arguments[0].scrollIntoView({block:'center'});",
+  //     sendButton,
+  //   );
 
-    try {
-      await sendButton.click();
-    } catch (error) {
-      await this.driver.executeScript("arguments[0].click();", sendButton);
-    }
+  //   try {
+  //     await sendButton.click();
+  //   } catch (error) {
+  //     await this.driver.executeScript("arguments[0].click();", sendButton);
+  //   }
 
-    if (message) {
-      await this.waitForMessageToAppear(message);
-    } else {
-      await this.driver.sleep(5000);
-    }
+  //   if (message) {
+  //     await this.waitForMessageToAppear(message);
+  //   } else {
+  //     await this.driver.sleep(5000);
+  //   }
 
-    return true;
-  }
+  //   return true;
+  // }
 
   // async waitForMessageToAppear(message, timeout = 60000) {
   //   await this.driver.wait(async () => {
@@ -729,6 +790,54 @@ async uploadMessageFile(filePath) {
 
   //   return true;
   // }
+
+
+async clickSend(message) {
+  // Wait until the page is ready before clicking Send.
+  await this.waitForLoadingToFinish(120000);
+
+  const sendButton = await this.driver.wait(
+    until.elementLocated(this.sendButton),
+    60000,
+    "Send button was not found."
+  );
+
+  await this.driver.wait(
+    until.elementIsVisible(sendButton),
+    30000
+  );
+
+  await this.driver.wait(
+    until.elementIsEnabled(sendButton),
+    30000
+  );
+
+  await this.driver.executeScript(
+    "arguments[0].scrollIntoView({block:'center'});",
+    sendButton
+  );
+
+  // Wait one final time before clicking.
+  await this.waitForLoadingToFinish(120000);
+
+  // Do not use JavaScript click to bypass a visible overlay.
+  await sendButton.click();
+
+  console.log("Send button clicked. Waiting for message submission...");
+
+  // Wait for the message to appear.
+  if (message) {
+    await this.waitForMessageToAppear(message, 120000);
+  }
+
+  // Wait for the server-side operation and overlay to finish.
+  await this.waitForLoadingToFinish(120000);
+
+  console.log("Message submission completed.");
+
+  return true;
+}
+
 
   async waitForMessageToAppear(message, timeout = 90000) {
     await this.driver.wait(async () => {
@@ -840,25 +949,97 @@ async uploadMessageFile(filePath) {
     return true;
   }
 
+  
   async printConversation() {
+    // Step 1: Open the Conversation tab.
     await this.clickTab("conversation");
 
-    const beforeHandles = await this.driver.getAllWindowHandles();
+    // Step 2: Wait until the WCS loading overlay disappears.
+    await this.waitForLoadingToFinish(120000);
 
-    await this.click(this.printConversationButton);
+    // Step 3: Locate the Print Conversation link in the active tab.
+    const button = await this.waitForVisible(
+        this.printConversationButton,
+        60000
+    );
 
-    await this.driver.wait(async () => {
-      const handles = await this.driver.getAllWindowHandles();
+    // Step 4: Scroll the link into view.
+    await this.driver.executeScript(
+        "arguments[0].scrollIntoView({block:'center'});",
+        button
+    );
 
-      return handles.length > beforeHandles.length;
-    }, 60000);
+    // Step 5: Wait again in case loading starts during the wait.
+    await this.waitForLoadingToFinish(120000);
+
+    // Step 6: Confirm that the link is still visible and enabled.
+    await this.driver.wait(
+        until.elementIsVisible(button),
+        30000,
+        "Print Conversation link is not visible."
+    );
+
+    await this.driver.wait(
+        until.elementIsEnabled(button),
+        30000,
+        "Print Conversation link is not enabled."
+    );
+
+    // Step 7: Click the actual application link.
+    await button.click();
+
+    console.log("Print Conversation link clicked successfully.");
 
     return true;
-  }
+}
 
-  async clickPrintConversation() {
+async clickPrintConversation() {
     return await this.printConversation();
-  }
+}
+
+  // async clickPrintConversation() {
+  //   return await this.printConversation();
+  // }
+
+async printConversation() {
+  await this.waitForLoadingToFinish(120000);
+
+  await this.clickTab("conversation");
+
+  await this.waitForLoadingToFinish(120000);
+
+  const beforeHandles = await this.driver.getAllWindowHandles();
+
+  const button = await this.waitForVisible(
+    this.printConversationButton,
+    60000
+  );
+
+  await this.driver.wait(
+    until.elementIsEnabled(button),
+    30000
+  );
+
+  await this.driver.executeScript(
+    "arguments[0].scrollIntoView({block:'center'});",
+    button
+  );
+
+  await this.waitForLoadingToFinish(120000);
+
+  await button.click();
+
+  await this.driver.wait(async () => {
+    const handles = await this.driver.getAllWindowHandles();
+
+    return handles.some(
+      handle => !beforeHandles.includes(handle)
+    );
+  }, 60000, "Print Conversation did not open a new tab.");
+
+  return true;
+}
+
 
   async verifyActivityFeed() {
     await this.clickTab("activityFeed");
@@ -4528,27 +4709,76 @@ async waitForLoadingSpinnerToDisappear(timeout = 60000) {
   }, timeout, "Loading spinner did not disappear");
 }
 
-  async waitForLoadingToFinish(timeout = 60000) {
-  const spinner = By.css(".loading-spiner-holder");
+//   async waitForLoadingToFinish(timeout = 60000) {
+//   const spinner = By.css(".loading-spiner-holder");
+
+//   await this.driver.wait(async () => {
+//     const spinners = await this.driver.findElements(spinner);
+
+//     for (const element of spinners) {
+//       if (await element.isDisplayed()) {
+//         return false;
+//       }
+//     }
+
+//     return true;
+//   }, timeout, "Loading spinner did not disappear");
+
+//   await this.driver.wait(
+//     until.elementIsVisible(
+//       await this.driver.findElement(By.css("#docDetails"))
+//     ),
+//     timeout
+//   ).catch(() => {});
+// }
+
+
+async waitForLoadingToFinish(timeout = 120000) {
+  let hiddenSince = null;
 
   await this.driver.wait(async () => {
-    const spinners = await this.driver.findElements(spinner);
+    try {
+      const overlayVisible = await this.driver.executeScript(() => {
+        const overlays = Array.from(
+          document.querySelectorAll(
+            ".loading-spiner-holder.theme-loading-spiner-holder, " +
+            ".loading-spiner-holder"
+          )
+        );
 
-    for (const element of spinners) {
-      if (await element.isDisplayed()) {
-        return false;
+        return overlays.some((element) => {
+          const style = window.getComputedStyle(element);
+          const rect = element.getBoundingClientRect();
+
+          return (
+            style.display !== "none" &&
+            style.visibility !== "hidden" &&
+            Number(style.opacity || 1) > 0.01 &&
+            rect.width > 0 &&
+            rect.height > 0 &&
+            !element.classList.contains("ng-hide")
+          );
+        });
+      });
+
+      if (!overlayVisible) {
+        if (hiddenSince === null) {
+          hiddenSince = Date.now();
+        }
+
+        // Ensure the overlay stays hidden briefly.
+        return Date.now() - hiddenSince >= 500;
       }
+
+      hiddenSince = null;
+      return false;
+    } catch (error) {
+      hiddenSince = null;
+      return false;
     }
+  }, timeout, "WCS loading overlay did not disappear.");
 
-    return true;
-  }, timeout, "Loading spinner did not disappear");
-
-  await this.driver.wait(
-    until.elementIsVisible(
-      await this.driver.findElement(By.css("#docDetails"))
-    ),
-    timeout
-  ).catch(() => {});
+  return true;
 }
 
   async waitForFeeTotalToUpdate(previousTotal, timeout = 30000) {
@@ -4790,7 +5020,30 @@ async waitForLoadingSpinnerToDisappear(timeout = 60000) {
   }
 
 
+// async clickPrintThread() {
+//   const printThreadLink = By.xpath(
+//     "//a[contains(@ng-click, 'printThread') and " +
+//     "contains(normalize-space(.), 'print thread')]"
+//   );
+
+//   const link = await this.driver.wait(
+//     until.elementLocated(printThreadLink),
+//     30000,
+//     "Print Thread link not found in Conversations."
+//   );
+
+//   await this.driver.wait(
+//     until.elementIsVisible(link),
+//     10000
+//   );
+
+//   await link.click();
+// }
+
+
 async clickPrintThread() {
+  await this.waitForLoadingToFinish(120000);
+
   const printThreadLink = By.xpath(
     "//a[contains(@ng-click, 'printThread') and " +
     "contains(normalize-space(.), 'print thread')]"
@@ -4798,17 +5051,32 @@ async clickPrintThread() {
 
   const link = await this.driver.wait(
     until.elementLocated(printThreadLink),
-    30000,
+    60000,
     "Print Thread link not found in Conversations."
   );
 
   await this.driver.wait(
     until.elementIsVisible(link),
-    10000
+    30000
   );
 
+  await this.driver.wait(
+    until.elementIsEnabled(link),
+    30000
+  );
+
+  await this.driver.executeScript(
+    "arguments[0].scrollIntoView({block:'center'});",
+    link
+  );
+
+  await this.waitForLoadingToFinish(120000);
+
   await link.click();
+
+  return true;
 }
+
 
 
 

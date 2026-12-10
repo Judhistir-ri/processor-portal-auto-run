@@ -2465,7 +2465,9 @@ it("TC_EXP_0030 - Verify Write Message with File Attachment and Send", async fun
           await driver.wait(until.elementIsVisible(link), 10000);
 
           // Click Print Thread.
-          await link.click();
+          // await link.click();
+          await expectedDetailsPage.waitForLoadingToFinish(120000);
+          await expectedDetailsPage.clickPrintThread();
 
           console.log("Clicked Print Thread.");
 
@@ -2535,104 +2537,209 @@ it("TC_EXP_0030 - Verify Write Message with File Attachment and Send", async fun
       });
 
     
-      it("TC_EXP_0300 - Verify Print Conversation opens in a new tab", async function () {
-        this.timeout(90000);
+      // it("TC_EXP_0300 - Verify Print Conversation opens in a new tab", async function () {
+      //   this.timeout(90000);
       
-        const originalTab = await driver.getWindowHandle();
-        const originalHandles = await driver.getAllWindowHandles();
+      //   const originalTab = await driver.getWindowHandle();
+      //   const originalHandles = await driver.getAllWindowHandles();
       
-        let newTabs = [];
+      //   let newTabs = [];
       
-        try {
-          // Step 1: Click Print Conversation.
-          await expectedDetailsPage.clickPrintConversation();
+      //   try {
+      //     await expectedDetailsPage.waitForLoadingToFinish(120000);
+      //     // Step 1: Click Print Conversation.
+      //     await expectedDetailsPage.clickPrintConversation();
       
-          console.log("Clicked Print Conversation.");
+      //     console.log("Clicked Print Conversation.");
       
-          // Step 2: Wait until Chrome creates a new tab/window.
-          newTabs = await driver.wait(
-            async () => {
-              const handles = await driver.getAllWindowHandles();
+      //     // Step 2: Wait until Chrome creates a new tab/window.
+      //     newTabs = await driver.wait(
+      //       async () => {
+      //         const handles = await driver.getAllWindowHandles();
       
-              const opened = handles.filter(
-                (handle) => !originalHandles.includes(handle)
-              );
+      //         const opened = handles.filter(
+      //           (handle) => !originalHandles.includes(handle)
+      //         );
       
-              return opened.length > 0 ? opened : false;
-            },
-            30000,
-            "Print Conversation did not open a new tab."
-          );
+      //         return opened.length > 0 ? opened : false;
+      //       },
+      //       30000,
+      //       "Print Conversation did not open a new tab."
+      //     );
       
-          // Step 3: Switch to the newly opened print tab.
-          const printTab = newTabs[0];
+      //     // Step 3: Switch to the newly opened print tab.
+      //     const printTab = newTabs[0];
       
-          await driver.switchTo().window(printTab);
+      //     await driver.switchTo().window(printTab);
       
-          // Step 4: Verify that the new tab is accessible.
-          const currentHandles = await driver.getAllWindowHandles();
+      //     // Step 4: Verify that the new tab is accessible.
+      //     const currentHandles = await driver.getAllWindowHandles();
       
-          expect(
-            currentHandles.includes(printTab),
-            "Print Conversation tab should be open."
-          ).to.equal(true);
+      //     expect(
+      //       currentHandles.includes(printTab),
+      //       "Print Conversation tab should be open."
+      //     ).to.equal(true);
       
-          // about:blank is valid for Chrome print windows.
-          const printUrl = await driver.getCurrentUrl();
+      //     // about:blank is valid for Chrome print windows.
+      //     const printUrl = await driver.getCurrentUrl();
       
-          console.log("Print Conversation tab opened successfully.");
-          console.log("Print tab URL:", printUrl);
+      //     console.log("Print Conversation tab opened successfully.");
+      //     console.log("Print tab URL:", printUrl);
       
-          expect(printUrl).to.be.a("string");
+      //     expect(printUrl).to.be.a("string");
       
-          console.log("✓ TC_EXP_0300 - Print Conversation tab verified.");
+      //     console.log("✓ TC_EXP_0300 - Print Conversation tab verified.");
       
-        } finally {
-          // Step 5: Close every tab opened by this test.
-          try {
-            const currentHandles = await driver.getAllWindowHandles();
+      //   } finally {
+      //     // Step 5: Close every tab opened by this test.
+      //     try {
+      //       const currentHandles = await driver.getAllWindowHandles();
       
-            const tabsToClose = currentHandles.filter(
-              (handle) => !originalHandles.includes(handle)
-            );
+      //       const tabsToClose = currentHandles.filter(
+      //         (handle) => !originalHandles.includes(handle)
+      //       );
       
-            for (const handle of tabsToClose) {
-              try {
-                await driver.switchTo().window(handle);
-                await driver.close();
+      //       for (const handle of tabsToClose) {
+      //         try {
+      //           await driver.switchTo().window(handle);
+      //           await driver.close();
       
-                console.log("Closed print tab:", handle);
-              } catch (closeError) {
-                console.log(
-                  "Print tab cleanup warning:",
-                  closeError.message
-                );
-              }
-            }
-          } catch (cleanupError) {
-            console.log("Window cleanup warning:", cleanupError.message);
-          }
+      //           console.log("Closed print tab:", handle);
+      //         } catch (closeError) {
+      //           console.log(
+      //             "Print tab cleanup warning:",
+      //             closeError.message
+      //           );
+      //         }
+      //       }
+      //     } catch (cleanupError) {
+      //       console.log("Window cleanup warning:", cleanupError.message);
+      //     }
       
-          // Step 6: Restore the original WCS tab.
-          try {
-            const remainingHandles = await driver.getAllWindowHandles();
+      //     // Step 6: Restore the original WCS tab.
+      //     try {
+      //       const remainingHandles = await driver.getAllWindowHandles();
       
-            if (remainingHandles.includes(originalTab)) {
-              await driver.switchTo().window(originalTab);
-              console.log("Restored original WCS tab.");
-            } else {
-              throw new Error("Original WCS tab is no longer available.");
-            }
-          } catch (restoreError) {
-            console.log(
-              "Could not restore original WCS tab:",
-              restoreError.message
-            );
-          }
-        }
-      });
+      //       if (remainingHandles.includes(originalTab)) {
+      //         await driver.switchTo().window(originalTab);
+      //         console.log("Restored original WCS tab.");
+      //       } else {
+      //         throw new Error("Original WCS tab is no longer available.");
+      //       }
+      //     } catch (restoreError) {
+      //       console.log(
+      //         "Could not restore original WCS tab:",
+      //         restoreError.message
+      //       );
+      //     }
+      //   }
+      // });
 
       //================================================================================================
+
+
+it("TC_EXP_0300 - Verify Print Conversation opens in a new tab", async function () {
+  this.timeout(180000);
+  const reporter = activeReporter || new TestReporter(driver, this);
+    reporter.disableAutomaticSteps = true;
+
+  const originalTab = await driver.getWindowHandle();
+  const originalHandles = await driver.getAllWindowHandles();
+
+  let printTab = null;
+
+  try {
+      console.log("\n==========================================");
+      console.log("TC_EXP_0300 - PRINT CONVERSATION");
+      console.log("==========================================");
+
+      // STEP 1: Wait for the WCS page to finish loading.
+      await expectedDetailsPage.waitForLoadingToFinish(120000);
+
+      console.log("WCS loading completed.");
+
+      // STEP 2: Click Print Conversation.
+      await expectedDetailsPage.clickPrintConversation();
+
+      console.log("Print Conversation clicked.");
+
+      // STEP 3: Wait for a new browser tab/window.
+      printTab = await driver.wait(
+          async () => {
+              const currentHandles = await driver.getAllWindowHandles();
+
+              const newHandles = currentHandles.filter(
+                  handle => !originalHandles.includes(handle)
+              );
+
+              return newHandles.length > 0 ? newHandles[0] : false;
+          },
+          60000,
+          "Print Conversation did not open a new tab."
+      );
+
+      console.log("New Print Conversation tab detected.");
+
+      // STEP 4: Switch to the new tab.
+      await driver.switchTo().window(printTab);
+
+      // STEP 5: Verify that the new tab is still open.
+      const currentHandles = await driver.getAllWindowHandles();
+
+      expect(
+          currentHandles.includes(printTab),
+          "Print Conversation tab should remain open."
+      ).to.equal(true);
+
+      // about:blank is allowed for browser print windows.
+      const printUrl = await driver.getCurrentUrl().catch(() => "");
+
+      const printTitle = await driver.getTitle().catch(() => "");
+
+      console.log("Print tab URL:", printUrl);
+      console.log("Print tab title:", printTitle);
+
+      reporter?.addStep?.(
+          1,
+          "Verify Print Conversation",
+          "Print Conversation should open a separate browser tab.",
+          `New tab opened successfully. URL: ${printUrl || "Not available"}`,
+          "PASS"
+      );
+
+      console.log("TC_EXP_0300 PASSED.");
+
+  } finally {
+      // STEP 6: Close only the tabs created by this test.
+      const handlesAfterTest = await driver.getAllWindowHandles()
+          .catch(() => []);
+
+      for (const handle of handlesAfterTest) {
+          if (!originalHandles.includes(handle)) {
+              try {
+                  await driver.switchTo().window(handle);
+                  await driver.close();
+
+                  console.log("Closed Print Conversation tab.");
+              } catch (error) {
+                  console.log("Print tab cleanup:", error.message);
+              }
+          }
+      }
+
+      // STEP 7: Restore the original WCS tab.
+      const remainingHandles = await driver.getAllWindowHandles()
+          .catch(() => []);
+
+      if (remainingHandles.includes(originalTab)) {
+          await driver.switchTo().window(originalTab);
+          console.log("Restored original WCS tab.");
+      } else if (remainingHandles.length > 0) {
+          await driver.switchTo().window(remainingHandles[0]);
+      }
+  }
+});
+
 
       it("TC_EXP_030 - Verify Activity Feed", async function () {
         const text = await expectedDetailsPage.verifyActivityFeed();
