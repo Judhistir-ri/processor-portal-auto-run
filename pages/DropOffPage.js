@@ -29,36 +29,28 @@ class DropOffPage {
     // DropOff Queue
     // ==============================
 
-    // this.getOrderIdCell = (orderId) =>
-    //   By.xpath(
-    //     `//table[@id='dropTable']//tbody//tr` +
-    //       `[.//td[@title='${orderId}']]` +
-    //       `//td[@title='${orderId}']`,
-    //   );
 
-    // this.getOrderIdCell = (orderId) =>
-    // By.xpath(
-    //     `//table[@id='dropTable']//tbody//tr[` +
-    //     `.//td[@title='${orderId}' or normalize-space(.)='${orderId}']` +
-    //     `]//td[@title='${orderId}' or normalize-space(.)='${orderId}']`
-    // );
+  // this.getOrderIdCell = (orderId) =>
+  //   By.xpath(
+  //       `//table[@id='dropTable']//tbody//tr[` +
+  //       `.//td[@title='${orderId}' or normalize-space(.)='${orderId}']` +
+  //       `]//td[@title='${orderId}' or normalize-space(.)='${orderId}']`
+  //   );
 
-  //   this.getOrderIdCell = (orderId) =>
-  // By.xpath(
-  //   `//table[@id='dropTable']//tbody//tr[` +
-  //   `.//*[normalize-space(.)='${orderId}' or @title='${orderId}']` +
-  //   `]//td[` +
-  //   `normalize-space(.)='${orderId}' or @title='${orderId}' or ` +
-  //   `.//*[normalize-space(.)='${orderId}' or @title='${orderId}']` +
-  //   `][1]`
-  // );
+  // Find the complete DropOff row containing the exact Order ID.
+  this.getOrderRow = (orderId) =>
+  By.xpath(
+    `//table[@id='dropTable']//tbody//tr[` +
+    `.//td[@title='${orderId}' or normalize-space(.)='${orderId}']` +
+    `]`
+  );
 
-  this.getOrderIdCell = (orderId) =>
-    By.xpath(
-        `//table[@id='dropTable']//tbody//tr[` +
-        `.//td[@title='${orderId}' or normalize-space(.)='${orderId}']` +
-        `]//td[@title='${orderId}' or normalize-space(.)='${orderId}']`
-    );
+this.getOrderIdCell = (orderId) =>
+  By.xpath(
+    `//table[@id='dropTable']//tbody//tr[` +
+    `.//td[@title='${orderId}' or normalize-space(.)='${orderId}']` +
+    `]//td[@title='${orderId}' or normalize-space(.)='${orderId}']`
+  );
 
     this.getOrderCheckbox = (orderId) =>
       By.xpath(
@@ -282,107 +274,223 @@ class DropOffPage {
   // Search Order in DropOff
   // ============================================================
 
+
   // async searchOrder(orderId) {
+  //   const expectedOrderId = String(orderId).trim();
+
   //   await this.waitForLoadingToFinish();
 
   //   const searchBox = await this.driver.wait(
-  //     until.elementLocated(this.filterAnything),
-  //     60000,
+  //       until.elementLocated(this.filterAnything),
+  //       60000
   //   );
 
-  //   await this.driver.wait(until.elementIsVisible(searchBox), 30000);
+  //   await this.driver.wait(
+  //       until.elementIsVisible(searchBox),
+  //       30000
+  //   );
 
-  //   await searchBox.clear();
+  //   for (let attempt = 1; attempt <= 3; attempt++) {
+  //       console.log(
+  //           `DropOff search attempt ${attempt}/3: ${expectedOrderId}`
+  //       );
 
-  //   await searchBox.sendKeys(String(orderId));
+  //       const box = await this.driver.findElement(this.filterAnything);
 
-  //   await this.driver.sleep(3000);
+  //       await box.clear();
+  //       await box.sendKeys(expectedOrderId);
 
-  //   await this.waitForLoadingToFinish();
+  //       await this.driver.sleep(2000);
+  //       await this.waitForLoadingToFinish();
 
-  //   await this.waitForOrderInDropOff(orderId);
+  //       try {
+  //           const element = await this.driver.wait(
+  //               until.elementLocated(
+  //                   this.getOrderIdCell(expectedOrderId)
+  //               ),
+  //               30000
+  //           );
+
+  //           await this.driver.wait(
+  //               until.elementIsVisible(element),
+  //               15000
+  //           );
+
+  //           const actual = (await element.getText()).trim();
+
+  //           if (actual === expectedOrderId) {
+  //               console.log(
+  //                   `Order ${expectedOrderId} found in DropOff Queue.`
+  //               );
+  //               return true;
+  //           }
+  //       } catch (error) {
+  //           console.log(
+  //               `Order ${expectedOrderId} not found on attempt ${attempt}.`
+  //           );
+  //       }
+
+  //       if (attempt < 3) {
+  //           await this.waitForLoadingToFinish();
+  //           await this.driver.sleep(3000);
+  //       }
+  //   }
+
+  //   throw new Error(
+  //       `Order ${expectedOrderId} was not found in DropOff Queue after 3 attempts.`
+  //   );
   // }
 
-  async searchOrder(orderId) {
-    const expectedOrderId = String(orderId).trim();
+  
+async searchOrder(orderId) {
+  const targetOrderId = String(orderId).trim();
+  const maxAttempts = 6;
 
+  console.log(
+    `Searching DropOff Queue for Order ID: ${targetOrderId}`
+  );
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    console.log(
+      `DropOff search attempt ${attempt}/${maxAttempts}: ${targetOrderId}`
+    );
+
+    // Wait for page loading to finish.
     await this.waitForLoadingToFinish();
 
+    // Re-locate the search field on every attempt.
     const searchBox = await this.driver.wait(
-        until.elementLocated(this.filterAnything),
-        60000
+      until.elementLocated(this.filterAnything),
+      60000
     );
 
     await this.driver.wait(
-        until.elementIsVisible(searchBox),
-        30000
+      until.elementIsVisible(searchBox),
+      30000
     );
 
-    for (let attempt = 1; attempt <= 3; attempt++) {
-        console.log(
-            `DropOff search attempt ${attempt}/3: ${expectedOrderId}`
-        );
+    // Clear the previous search.
+    await searchBox.click();
+    await searchBox.clear();
+    await searchBox.sendKeys(targetOrderId);
 
-        const box = await this.driver.findElement(this.filterAnything);
+    // Allow Angular's search filter to update.
+    await this.driver.sleep(2000);
 
-        await box.clear();
-        await box.sendKeys(expectedOrderId);
+    await this.waitForLoadingToFinish();
 
-        await this.driver.sleep(2000);
-        await this.waitForLoadingToFinish();
-
+    // Check whether the exact order row is displayed.
+    const orderFound = await this.driver.wait(
+      async () => {
         try {
-            const element = await this.driver.wait(
-                until.elementLocated(
-                    this.getOrderIdCell(expectedOrderId)
-                ),
-                30000
-            );
+          const rows = await this.driver.findElements(
+            this.getOrderRow(targetOrderId)
+          );
 
-            await this.driver.wait(
-                until.elementIsVisible(element),
-                15000
-            );
+          for (const row of rows) {
+            if (await row.isDisplayed()) {
+              const cells = await row.findElements(By.css("td"));
 
-            const actual = (await element.getText()).trim();
+              for (const cell of cells) {
+                const text = (await cell.getText()).trim();
+                const title = await cell.getAttribute("title");
 
-            if (actual === expectedOrderId) {
-                console.log(
-                    `Order ${expectedOrderId} found in DropOff Queue.`
-                );
-                return true;
+                if (
+                  text === targetOrderId ||
+                  title === targetOrderId
+                ) {
+                  return true;
+                }
+              }
             }
-        } catch (error) {
-            console.log(
-                `Order ${expectedOrderId} not found on attempt ${attempt}.`
-            );
-        }
+          }
 
-        if (attempt < 3) {
-            await this.waitForLoadingToFinish();
-            await this.driver.sleep(3000);
+          return false;
+        } catch (error) {
+          return false;
         }
+      },
+      10000,
+      `Order ${targetOrderId} was not found in this search attempt.`,
+      500
+    ).catch(() => false);
+
+    if (orderFound) {
+      console.log(
+        `Order ${targetOrderId} found in DropOff Queue on attempt ${attempt}.`
+      );
+
+      return true;
     }
 
-    throw new Error(
-        `Order ${expectedOrderId} was not found in DropOff Queue after 3 attempts.`
+    console.log(
+      `Order ${targetOrderId} not found on attempt ${attempt}.`
     );
+
+    // Refresh the DropOff data before the next attempt.
+    if (attempt < maxAttempts) {
+      console.log("Refreshing DropOff page data...");
+
+      const refreshButtons = await this.driver.findElements(
+        this.refreshButton
+      );
+
+      if (refreshButtons.length > 0) {
+        const refreshButton = refreshButtons[0];
+
+        if (
+          await refreshButton.isDisplayed() &&
+          await refreshButton.isEnabled()
+        ) {
+          await refreshButton.click();
+        } else {
+          await this.driver.navigate().refresh();
+        }
+      } else {
+        await this.driver.navigate().refresh();
+      }
+
+      await this.waitForPage();
+      await this.driver.sleep(3000);
+    }
+  }
+
+  throw new Error(
+    `Order ${targetOrderId} was not found in DropOff Queue after ${maxAttempts} search attempts.`
+  );
 }
+
 
   // ============================================================
   // Wait for Order in DropOff
   // ============================================================
 
+  // async waitForOrderInDropOff(orderId) {
+  //   const locator = this.getOrderIdCell(orderId);
+
+  //   const element = await this.driver.wait(
+  //     until.elementLocated(locator),
+  //     120000,
+  //   );
+
+  //   await this.driver.wait(until.elementIsVisible(element), 30000);
+
+  //   return element;
+  // }
+
   async waitForOrderInDropOff(orderId) {
-    const locator = this.getOrderIdCell(orderId);
-
+    const targetOrderId = String(orderId).trim();
+  
     const element = await this.driver.wait(
-      until.elementLocated(locator),
-      120000,
+      until.elementLocated(this.getOrderIdCell(targetOrderId)),
+      30000
     );
-
-    await this.driver.wait(until.elementIsVisible(element), 30000);
-
+  
+    await this.driver.wait(
+      until.elementIsVisible(element),
+      30000
+    );
+  
     return element;
   }
 
