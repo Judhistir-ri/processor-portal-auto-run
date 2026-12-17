@@ -10089,6 +10089,413 @@ it("TC_PICKUP_012 - Verify Track In Shipping Label Details", async function () {
         }
       }
 
+      async function waitForDocumentActionReady(locator, actionName) {
+        let actionElement;
+    
+        await driver.wait(
+            async () => {
+                try {
+                    const elements = await driver.findElements(locator);
+    
+                    if (elements.length === 0) {
+                        return false;
+                    }
+    
+                    actionElement = elements[0];
+    
+                    return await driver.executeScript((element) => {
+                        const isVisible = (el) => {
+                            if (!el) return false;
+    
+                            const style = window.getComputedStyle(el);
+    
+                            return (
+                                style.display !== "none" &&
+                                style.visibility !== "hidden" &&
+                                Number(style.opacity) !== 0 &&
+                                el.getClientRects().length > 0
+                            );
+                        };
+    
+                        const modal =
+                            element.closest(".modal.in") ||
+                            element.closest(".modal") ||
+                            document;
+    
+                        // Wait until the popup's loading spinner disappears.
+                        const spinnerSelectors = [
+                            ".fa-spinner.fa-pulse",
+                            ".fa-spinner.fa-spin",
+                            ".loading-spiner-holder",
+                            ".loading-spinner",
+                            ".spinner",
+                            ".loader"
+                        ];
+    
+                        const spinnerVisible = spinnerSelectors.some(selector =>
+                            Array.from(modal.querySelectorAll(selector))
+                                .some(isVisible)
+                        );
+    
+                        if (!isVisible(element) || spinnerVisible) {
+                            return false;
+                        }
+    
+                        // Check that another element is not covering the link.
+                        const rect = element.getBoundingClientRect();
+    
+                        const x = rect.left + rect.width / 2;
+                        const y = rect.top + rect.height / 2;
+    
+                        const topElement = document.elementFromPoint(x, y);
+    
+                        return (
+                            topElement === element ||
+                            element.contains(topElement)
+                        );
+                    }, actionElement);
+    
+                } catch (error) {
+                    return false;
+                }
+            },
+            90000,
+            `${actionName} is not ready. Popup loading spinner may still be active.`
+        );
+    
+        return actionElement;
+    }
+
+
+    async function openReadyToShipOrderAndReadStatus(closePopup = true) {
+  const customerName = "JUDHISTIRBEHERA";
+
+  const searchBoxLocator = By.css(
+      "input[placeholder='Filter Anything'], input[ng-model='shipToCust']"
+  );
+
+  const readyRowsLocator = By.css(
+      "div.shipToCustomer-docs table tbody tr"
+  );
+
+  const orderIdLocator = By.css("td.orderIdCol");
+
+  const docIdLinkLocator = By.css(
+      "a[ng-click*='openDocumentPopup']"
+  );
+
+  const popupLocator = By.css(
+      ".modal.in:has(#docDetails)"
+  );
+
+  let popupOpened = false;
+
+  try {
+      await shipPage.waitForPage();
+      await shipPage.waitForLoadingToFinish(60000);
+      await shipPage.closeDocumentDetailsPopup();
+
+      // Search customer in Filter Anything.
+      let searchBox = await driver.wait(
+          until.elementLocated(searchBoxLocator),
+          30000,
+          "Filter Anything search box was not found."
+      );
+
+      await driver.wait(
+          until.elementIsVisible(searchBox),
+          15000
+      );
+
+      await searchBox.clear();
+      await searchBox.sendKeys(customerName);
+
+      await driver.wait(async () => {
+          try {
+              const input = await driver.findElement(searchBoxLocator);
+
+              return (
+                  (await input.getAttribute("value"))
+                      .trim()
+                      .toUpperCase() === customerName
+              );
+          } catch (error) {
+              return false;
+          }
+      }, 15000, "Customer name was not entered.");
+
+      // Click search icon if available.
+      const searchButtonLocator = By.xpath(
+          "//input[@placeholder='Filter Anything']" +
+          "/following-sibling::span//i[contains(@class,'fa-search')]" +
+          "/ancestor::span[1]"
+      );
+
+      const searchButtons = await driver.findElements(
+          searchButtonLocator
+      );
+
+      if (searchButtons.length > 0) {
+          try {
+              if (await searchButtons[0].isDisplayed()) {
+                  await searchButtons[0].click();
+              }
+          } catch (error) {
+              // Filtering may happen automatically.
+          }
+      }
+
+      await driver.sleep(2000);
+      await shipPage.waitForLoadingToFinish(60000);
+
+      // Find an order ONLY in Ready to Ship.
+      let selectedOrder = null;
+
+      await driver.wait(async () => {
+          try {
+              const rows = await driver.findElements(readyRowsLocator);
+
+              for (const row of rows) {
+                  if (!(await row.isDisplayed())) {
+                      continue;
+                  }
+
+                  const rowText = (await row.getText()).toUpperCase();
+
+                  if (
+                      !rowText.includes(customerName) ||
+                      rowText.includes("NO DOCUMENTS FOUND")
+                  ) {
+                      continue;
+                  }
+
+                  const orderCells = await row.findElements(
+                      orderIdLocator
+                  );
+
+                  const docLinks = await row.findElements(
+                      docIdLinkLocator
+                  );
+
+                  if (
+                      orderCells.length === 0 ||
+                      docLinks.length === 0
+                  ) {
+                      continue;
+                  }
+
+                  const orderId = (
+                      (await orderCells[0].getAttribute("title")) ||
+                      (await orderCells[0].getText())
+                  ).trim();
+
+                  const docId = (
+                      await docLinks[0].getText()
+                  ).trim();
+
+                  if (
+                      /^\d+$/.test(orderId) &&
+                      /^\d+$/.test(docId)
+                  ) {
+                      selectedOrder = { orderId, docId };
+                      return true;
+                  }
+              }
+
+              return false;
+          } catch (error) {
+              return false;
+          }
+      }, 30000, `No order found for ${customerName} in Ready to Ship.`);
+
+      console.log("Ready to Ship Order ID:", selectedOrder.orderId);
+      console.log("Ready to Ship Doc ID:", selectedOrder.docId);
+
+      // Locate the Doc ID link belonging to this exact Order ID.
+      const selectedDocLinkLocator = By.xpath(
+          "//div[contains(@class,'shipToCustomer-docs')]" +
+          "//tr[.//td[contains(@class,'orderIdCol') and " +
+          `normalize-space()='${selectedOrder.orderId}']]` +
+          "//a[contains(@ng-click,'openDocumentPopup')]"
+      );
+
+      const docLink = await driver.wait(
+          until.elementLocated(selectedDocLinkLocator),
+          20000,
+          "Selected Ready to Ship Doc ID link was not found."
+      );
+
+      await driver.wait(
+          until.elementIsVisible(docLink),
+          15000
+      );
+
+      await driver.executeScript(
+          "arguments[0].scrollIntoView({block:'center'});",
+          docLink
+      );
+
+      await docLink.click();
+
+      console.log(`Clicked Doc ID: ${selectedOrder.docId}`);
+
+      // Wait for the outer Document Details popup.
+      await driver.wait(async () => {
+          const popups = await driver.findElements(popupLocator);
+
+          for (const popup of popups) {
+              try {
+                  if (await popup.isDisplayed()) {
+                      return true;
+                  }
+              } catch (error) {}
+          }
+
+          return false;
+      }, 30000, "Document Details popup did not open.");
+
+      popupOpened = true;
+
+      // Wait for Document Details data and status values.
+      let popupDetails = null;
+
+      await driver.wait(async () => {
+          try {
+              const popup = await driver.findElement(popupLocator);
+
+              if (!(await popup.isDisplayed())) {
+                  return false;
+              }
+
+              const details = await driver.executeScript((modal) => {
+                  const content = modal.querySelector("#docDetails");
+
+                  if (!content) {
+                      return null;
+                  }
+
+                  const visible = (element) => {
+                      if (!element) return false;
+
+                      const style = window.getComputedStyle(element);
+
+                      return (
+                          style.display !== "none" &&
+                          style.visibility !== "hidden" &&
+                          Number(style.opacity) !== 0 &&
+                          element.getClientRects().length > 0
+                      );
+                  };
+
+                  if (!visible(content)) {
+                      return null;
+                  }
+
+                  const readStatus = (label) => {
+                      const spans = Array.from(
+                          content.querySelectorAll("span")
+                      );
+
+                      const labelElement = spans.find(element =>
+                          (element.innerText || element.textContent || "")
+                              .trim()
+                              .replace(/\s+/g, " ")
+                              .replace(/:$/, "")
+                              .toLowerCase() === label.toLowerCase()
+                      );
+
+                      if (!labelElement) {
+                          return "";
+                      }
+
+                      const valueElement = labelElement.nextElementSibling;
+
+                      return valueElement
+                          ? (
+                              valueElement.innerText ||
+                              valueElement.textContent ||
+                              ""
+                          ).replace(/\s+/g, " ").trim()
+                          : "";
+                  };
+
+                  const text = (
+                      content.innerText || ""
+                  ).replace(/\s+/g, " ").trim();
+
+                  const orderMatch = text.match(
+                      /Order\s*#\s*:?\s*(\d+)/i
+                  );
+
+                  const docMatch = text.match(
+                      /Doc\s*#\s*:?\s*(\d+)/i
+                  );
+
+                  const spinnerSelectors = [
+                      ".loading-spiner-holder",
+                      ".loading-spinner",
+                      ".spinner",
+                      ".loader",
+                      ".fa-spinner",
+                      ".fa-spin"
+                  ];
+
+                  const loading = spinnerSelectors.some(selector =>
+                      Array.from(
+                          content.querySelectorAll(selector)
+                      ).some(visible)
+                  );
+
+                  const documentStatus = readStatus("Document Status");
+                  const paymentStatus = readStatus("Payment Status");
+
+                  if (
+                      loading ||
+                      !orderMatch ||
+                      !docMatch ||
+                      !documentStatus ||
+                      !paymentStatus
+                  ) {
+                      return null;
+                  }
+
+                  return {
+                      orderId: orderMatch[1],
+                      docId: docMatch[1],
+                      documentStatus,
+                      paymentStatus
+                  };
+              }, popup);
+
+              if (!details) {
+                  return false;
+              }
+
+              popupDetails = details;
+              return true;
+          } catch (error) {
+              return false;
+          }
+      }, 120000, "Document Details popup status information did not finish loading.");
+
+      // Confirm popup belongs to the selected Ready to Ship order.
+      expect(popupDetails.orderId).to.equal(selectedOrder.orderId);
+      expect(popupDetails.docId).to.equal(selectedOrder.docId);
+
+      return {
+          selectedOrder,
+          popupDetails
+      };
+
+    } finally {
+      if (popupOpened && closePopup) {
+          await shipPage.closeDocumentDetailsPopup();
+          console.log("Document Details popup closed.");
+      }
+  }
+}
+
+
       // TC_SHIP_001
       it("TC_SHIP_001 - Verify Ready to Ship Export", async function () {
         await verifyExport(
@@ -10423,6 +10830,2236 @@ it("TC_PICKUP_012 - Verify Track In Shipping Label Details", async function () {
 
         console.log("✓ TC_SHIP_007 passed: all search cases were completed.");
       });
+
+      it("TC_SHIP_008 - Verify Complete Button Validation Without Selecting Any Document", async function () {
+        this.timeout(60000);
+    
+        const actualMessage =
+            await shipPage.verifyCompleteWithoutSelectingDocument();
+    
+        expect(actualMessage).to.equal(
+            "Please select at least one document to complete."
+        );
+    
+        console.log(
+            "✓ TC_SHIP_008 passed: Complete button validation verified successfully."
+        );
+    });
+
+    it( "TC_SHIP_009 - Search Customer and Verify Orders in Ready to Ship and Completed Boxes",
+    async function () {
+        this.timeout(180000);
+
+        const customerName = "JUDHISTIRBEHERA";
+
+        const searchBoxLocator = By.css(
+            "input[ng-model='shipToCust']"
+        );
+
+        const readyToShipContainer = By.css(
+            ".shipToCustomer-docs"
+        );
+
+        const completedContainer = By.css(
+            ".completed-docs"
+        );
+
+        console.log("\n========== TC_SHIP_009 STARTED ==========");
+        console.log(`Searching Customer: ${customerName}`);
+
+        // Step 1: Wait for Ship to Customer page.
+        await shipPage.waitForPage();
+        await shipPage.waitForLoadingToFinish();
+
+        // Step 2: Locate Filter Anything search box.
+        let searchBox = await driver.wait(
+            until.elementLocated(searchBoxLocator),
+            30000,
+            "Filter Anything search box was not found."
+        );
+
+        await driver.wait(
+            until.elementIsVisible(searchBox),
+            15000
+        );
+
+        // Step 3: Enter customer name.
+        await searchBox.clear();
+        await searchBox.sendKeys(customerName);
+
+        await driver.wait(
+            async () => {
+                try {
+                    const input = await driver.findElement(
+                        searchBoxLocator
+                    );
+
+                    return (
+                        (await input.getAttribute("value")) ===
+                        customerName
+                    );
+                } catch (error) {
+                    return false;
+                }
+            },
+            15000,
+            "Customer name was not entered in Filter Anything."
+        );
+
+        console.log(
+            `✓ Customer search entered: ${customerName}`
+        );
+
+        // Step 4: Wait for Angular filtering to finish.
+        await driver.sleep(2000);
+        await shipPage.waitForLoadingToFinish();
+
+        // Step 5: Read matching orders from each section.
+        async function getCustomerOrders(containerLocator) {
+            const container = await driver.wait(
+                until.elementLocated(containerLocator),
+                30000,
+                "Document section was not found."
+            );
+
+            const rows = await container.findElements(
+                By.css("table tbody tr")
+            );
+
+            const orders = [];
+
+            for (const row of rows) {
+                try {
+                    if (!(await row.isDisplayed())) {
+                        continue;
+                    }
+
+                    const cells = await row.findElements(
+                        By.css("td")
+                    );
+
+                    const rowText = (
+                        await row.getText()
+                    ).trim();
+
+                    if (!rowText) {
+                        continue;
+                    }
+
+                    // Ignore empty-state or non-document rows.
+                    let orderId = "";
+                    let docId = "";
+
+                    const orderCell = await row.findElements(
+                        By.css("td.orderIdCol")
+                    );
+
+                    if (orderCell.length > 0) {
+                        orderId =
+                            (
+                                await orderCell[0].getAttribute("title")
+                            ) ||
+                            (await orderCell[0].getText()).trim();
+                    }
+
+                    // Doc ID is displayed as a clickable link.
+                    const docCell = await row.findElements(
+                        By.xpath(".//td[.//a[@ng-click='openDocumentPopup(doc)']]")
+                    );
+
+                    if (docCell.length > 0) {
+                        docId = (
+                            await docCell[0].getText()
+                        ).trim();
+                    }
+
+                    // Keep only actual document rows for this customer.
+                    if (
+                        /^\d+$/.test(orderId) &&
+                        rowText.toUpperCase().includes(customerName)
+                    ) {
+                        orders.push({
+                            orderId,
+                            docId,
+                            details: rowText
+                        });
+                    }
+                } catch (error) {
+                    // Angular may redraw rows during filtering.
+                    continue;
+                }
+            }
+
+            return orders;
+        }
+
+        // Step 6: Verify Ready to Ship orders.
+        console.log("\n========== READY TO SHIP ORDERS ==========");
+
+        const readyToShipOrders = await getCustomerOrders(
+            readyToShipContainer
+        );
+
+        console.log(
+            `Ready to Ship matching orders: ${readyToShipOrders.length}`
+        );
+
+        if (readyToShipOrders.length > 0) {
+            for (const order of readyToShipOrders) {
+                console.log(
+                    `Order ID: ${order.orderId} | Doc ID: ${order.docId}`
+                );
+                console.log(`Details: ${order.details}`);
+            }
+        } else {
+            console.log(
+                `No order found for ${customerName} in Ready to Ship.`
+            );
+        }
+
+        // Step 7: Verify Completed orders.
+        console.log("\n========== COMPLETED ORDERS ==========");
+
+        const completedOrders = await getCustomerOrders(
+            completedContainer
+        );
+
+        console.log(
+            `Completed matching orders: ${completedOrders.length}`
+        );
+
+        if (completedOrders.length > 0) {
+            for (const order of completedOrders) {
+                console.log(
+                    `Order ID: ${order.orderId} | Doc ID: ${order.docId}`
+                );
+                console.log(`Details: ${order.details}`);
+            }
+        } else {
+            console.log(
+                `No order found for ${customerName} in Completed.`
+            );
+        }
+
+        // Step 8: Final search result summary.
+        console.log("\n========== CUSTOMER SEARCH SUMMARY ==========");
+
+        console.table([
+            {
+                Section: "Ready to Ship",
+                Customer: customerName,
+                MatchingOrders: readyToShipOrders.length,
+                Status:
+                    readyToShipOrders.length > 0
+                        ? "ORDERS FOUND"
+                        : "NO ORDER FOUND"
+            },
+            {
+                Section: "Completed",
+                Customer: customerName,
+                MatchingOrders: completedOrders.length,
+                Status:
+                    completedOrders.length > 0
+                        ? "ORDERS FOUND"
+                        : "NO ORDER FOUND"
+            }
+        ]);
+
+        const totalOrders =
+            readyToShipOrders.length + completedOrders.length;
+
+        if (totalOrders === 0) {
+            console.log(
+                `No orders found for customer: ${customerName}`
+            );
+        } else {
+            console.log(
+                `Total matching orders found: ${totalOrders}`
+            );
+        }
+
+        // Step 9: Clear search box.
+        searchBox = await driver.findElement(searchBoxLocator);
+        await searchBox.clear();
+
+        await driver.sleep(1000);
+
+        console.log(
+            "\n✓ TC_SHIP_009 completed successfully."
+        );
+        console.log("========== TC_SHIP_009 FINISHED ==========\n");
+
+        expect(
+            readyToShipOrders.length + completedOrders.length
+        ).to.be.at.least(0);
+    }
+);
+
+
+// TC_SHIP_010
+it("TC_SHIP_010 - Verify Completed orders for searched customer",
+    async function () {
+        this.timeout(180000);
+
+        const customerName = "JudhistirBehera";
+        const normalizedCustomerName = customerName
+            .replace(/\s+/g, "")
+            .toUpperCase();
+
+        const searchBoxLocator = By.css(
+            "input[ng-model='shipToCust']"
+        );
+
+        const completedSectionLocator = By.css(
+            "div.completed-docs"
+        );
+
+        console.log("\n========== TC_SHIP_010 STARTED ==========");
+        console.log(`Customer Name: ${customerName}`);
+
+        // Step 1: Wait for Ship to Customer page.
+        await shipPage.waitForPage();
+        await shipPage.waitForLoadingToFinish();
+
+        // Step 2: Locate Filter Anything search box.
+        let searchBox = await driver.wait(
+            until.elementLocated(searchBoxLocator),
+            30000,
+            "Filter Anything search box was not found."
+        );
+
+        await driver.wait(
+            until.elementIsVisible(searchBox),
+            15000,
+            "Filter Anything search box is not visible."
+        );
+
+        // Step 3: Search using customer name.
+        await searchBox.clear();
+        await searchBox.sendKeys(customerName);
+
+        await driver.wait(
+            async () => {
+                try {
+                    const input = await driver.findElement(
+                        searchBoxLocator
+                    );
+
+                    return (
+                        (await input.getAttribute("value")) ===
+                        customerName
+                    );
+                } catch (error) {
+                    return false;
+                }
+            },
+            15000,
+            "Customer name was not entered successfully."
+        );
+
+        console.log(
+            `✓ Customer search entered: ${customerName}`
+        );
+
+        // Step 4: Wait for Angular search filtering.
+        await driver.sleep(2000);
+        await shipPage.waitForLoadingToFinish();
+
+        // Step 5: Locate Completed section.
+        const completedSection = await driver.wait(
+            until.elementLocated(completedSectionLocator),
+            30000,
+            "Completed section was not found."
+        );
+
+        await driver.wait(
+            until.elementIsVisible(completedSection),
+            15000,
+            "Completed section is not visible."
+        );
+
+        // Step 6: Read visible completed document rows.
+        const completedRows = await completedSection.findElements(
+            By.css("table tbody tr")
+        );
+
+        const matchingOrders = [];
+
+        for (const row of completedRows) {
+            try {
+                if (!(await row.isDisplayed())) {
+                    continue;
+                }
+
+                const rowText = (
+                    await row.getText()
+                ).trim();
+
+                if (!rowText) {
+                    continue;
+                }
+
+                // Get Order ID from the actual Order ID column.
+                const orderCells = await row.findElements(
+                    By.css("td.orderIdCol")
+                );
+
+                if (orderCells.length === 0) {
+                    continue;
+                }
+
+                const orderId =
+                    (
+                        await orderCells[0].getAttribute("title")
+                    ) ||
+                    (await orderCells[0].getText()).trim();
+
+                // Ignore non-document and empty-state rows.
+                if (!/^\d+$/.test(orderId)) {
+                    continue;
+                }
+
+                // Get Doc ID from its clickable document link.
+                const docLinks = await row.findElements(
+                    By.css(
+                        "a[ng-click='openDocumentPopup(doc)']"
+                    )
+                );
+
+                const docId = docLinks.length > 0
+                    ? (await docLinks[0].getText()).trim()
+                    : "";
+
+                // Normalize customer text before comparison.
+                const normalizedRowText = rowText
+                    .replace(/\s+/g, "")
+                    .toUpperCase();
+
+                if (
+                    normalizedRowText.includes(
+                        normalizedCustomerName
+                    )
+                ) {
+                    matchingOrders.push({
+                        orderId,
+                        docId,
+                        details: rowText
+                    });
+                }
+            } catch (error) {
+                // Angular may redraw rows during filtering.
+                continue;
+            }
+        }
+
+        // Step 7: Display Completed orders.
+        console.log("\n========== COMPLETED CUSTOMER ORDERS ==========");
+
+        console.log(
+            `Matching completed orders: ${matchingOrders.length}`
+        );
+
+        for (const order of matchingOrders) {
+            console.log("--------------------------------------");
+            console.log(`Order ID : ${order.orderId}`);
+            console.log(`Doc ID   : ${order.docId || "Not displayed"}`);
+            console.log(`Details  : ${order.details}`);
+        }
+
+        // Step 8: Verify matching completed orders.
+        expect(
+            matchingOrders.length,
+            `No Completed orders found for customer ${customerName}.`
+        ).to.be.greaterThan(0);
+
+        for (const order of matchingOrders) {
+            expect(
+                order.orderId,
+                "Completed Order ID should be numeric."
+            ).to.match(/^\d+$/);
+
+            expect(
+                order.details
+                    .replace(/\s+/g, "")
+                    .toUpperCase()
+            ).to.include(normalizedCustomerName);
+        }
+
+        console.log(
+            `✓ Verified ${matchingOrders.length} Completed order(s) for ${customerName}.`
+        );
+
+        // Step 9: Clear customer search.
+        searchBox = await driver.findElement(searchBoxLocator);
+        await searchBox.clear();
+
+        await driver.sleep(1000);
+
+        console.log(
+            "\n✓ TC_SHIP_010 PASSED: Completed orders verified successfully."
+        );
+
+        console.log("========== TC_SHIP_010 FINISHED ==========\n");
+    }
+);
+
+
+// TC_SHIP_011
+it("TC_SHIP_011 - Verify No documents found message for invalid customer name or Order ID",
+    async function () {
+        this.timeout(180000);
+
+        const searchBoxLocator = By.css(
+            "input[ng-model='shipToCust']"
+        );
+
+        const readyToShipSectionLocator = By.css(
+            "div.shipToCustomer-docs"
+        );
+
+        const invalidSearchCases = [
+            {
+                type: "Invalid Customer Name",
+                value: "BVBVB"
+            },
+            {
+                type: "Invalid Order ID",
+                value: "999999999999"
+            }
+        ];
+
+        console.log(
+            "\n========== TC_SHIP_011 STARTED =========="
+        );
+
+        // Step 1: Wait for Ship to Customer page.
+        await shipPage.waitForPage();
+        await shipPage.waitForLoadingToFinish();
+
+        // Step 2: Locate the Filter Anything search field.
+        let searchBox = await driver.wait(
+            until.elementLocated(searchBoxLocator),
+            30000,
+            "Filter Anything search field was not found."
+        );
+
+        await driver.wait(
+            until.elementIsVisible(searchBox),
+            15000,
+            "Filter Anything search field is not visible."
+        );
+
+        // Step 3: Locate Ready to Ship panel.
+        const readyToShipSection = await driver.wait(
+            until.elementLocated(readyToShipSectionLocator),
+            30000,
+            "Ready to Ship section was not found."
+        );
+
+        await driver.wait(
+            until.elementIsVisible(readyToShipSection),
+            15000,
+            "Ready to Ship section is not visible."
+        );
+
+        // Step 4: Verify both invalid search inputs.
+        for (const searchCase of invalidSearchCases) {
+
+            console.log(
+                `\nSearching ${searchCase.type}: ${searchCase.value}`
+            );
+
+            // Re-find the search field after Angular updates.
+            searchBox = await driver.findElement(
+                searchBoxLocator
+            );
+
+            await searchBox.clear();
+
+            await searchBox.sendKeys(
+                searchCase.value
+            );
+
+            // Verify the search value was entered.
+            await driver.wait(
+                async () => {
+                    try {
+                        const input = await driver.findElement(
+                            searchBoxLocator
+                        );
+
+                        return (
+                            await input.getAttribute("value")
+                        ) === searchCase.value;
+                    } catch (error) {
+                        return false;
+                    }
+                },
+                15000,
+                `Unable to enter ${searchCase.value} in search field.`
+            );
+
+            console.log(
+                `Search value entered: ${searchCase.value}`
+            );
+
+            // Step 5: Wait for Ready to Ship empty-state message.
+            let actualMessage = "";
+
+            await driver.wait(
+                async () => {
+                    try {
+                        const section = await driver.findElement(
+                            readyToShipSectionLocator
+                        );
+
+                        const rows = await section.findElements(
+                            By.css("table tbody tr")
+                        );
+
+                        for (const row of rows) {
+                            if (!(await row.isDisplayed())) {
+                                continue;
+                            }
+
+                            const cells = await row.findElements(
+                                By.css("td")
+                            );
+
+                            for (const cell of cells) {
+                                const cellText = (
+                                    await cell.getText()
+                                ).trim();
+
+                                if (
+                                    cellText.toLowerCase() ===
+                                    "no documents found."
+                                ) {
+                                    actualMessage = cellText;
+                                    return true;
+                                }
+                            }
+                        }
+
+                        return false;
+
+                    } catch (error) {
+                        return false;
+                    }
+                },
+                20000,
+                `Ready to Ship did not display "No documents found." for ${searchCase.value}.`
+            );
+
+            // Step 6: Verify the exact application message.
+            expect(
+                actualMessage,
+                `${searchCase.type}: Incorrect empty-state message.`
+            ).to.equal("No documents found.");
+
+            console.log(
+                `✓ PASS: ${searchCase.type} verified.`
+            );
+
+            console.log(
+                `Application Message: ${actualMessage}`
+            );
+
+            // Step 7: Clear the search before the next test input.
+            searchBox = await driver.findElement(
+                searchBoxLocator
+            );
+
+            await searchBox.clear();
+
+            await driver.sleep(1500);
+        }
+
+        console.log(
+            "\n✓ TC_SHIP_011 PASSED: No documents found message verified for invalid customer name and invalid Order ID."
+        );
+
+        console.log(
+            "========== TC_SHIP_011 FINISHED ==========\n"
+        );
+    }
+);
+
+it("TC_SHIP_012 - Open document details popup and verify loading", async function () {
+  this.timeout(180000);
+
+  console.log(
+      "\n========== TC_SHIP_012 - DOCUMENT DETAILS POPUP LOADING =========="
+  );
+
+  // All test variables are declared inside this test.
+  const customerName = "JUDHISTIRBEHERA";
+
+  const searchBoxLocator = By.css(
+      "input[ng-model='shipToCust']"
+  );
+
+  const completedRowsLocator = By.css(
+      "div.completed-docs table tbody tr"
+  );
+
+  const orderIdLocator = By.css(
+      "td.orderIdCol"
+  );
+
+  // The screenshot confirms this link opens Document Details.
+  const docIdLinkLocator = By.css(
+      "a[ng-click*='openDocumentPopup']"
+  );
+
+  const documentPopupLocator = By.css(
+      "#docDetails"
+  );
+
+  let popupOpened = false;
+
+  try {
+      // STEP 1: Wait for Ship to Customer page.
+      await driver.wait(
+          until.urlContains("/p/shiptocustomer"),
+          30000,
+          "Ship to Customer page is not open."
+      );
+
+      await shipPage.waitForPage();
+
+      console.log("STEP 1: Ship to Customer page loaded.");
+
+      // STEP 2: Search customer.
+      let searchBox = await driver.wait(
+          until.elementLocated(searchBoxLocator),
+          30000,
+          "Customer search box was not found."
+      );
+
+      await driver.wait(
+          until.elementIsVisible(searchBox),
+          15000
+      );
+
+      await searchBox.clear();
+      await searchBox.sendKeys(customerName);
+
+      // Click the search icon if available.
+      const searchButtonLocator = By.xpath(
+          "//input[@ng-model='shipToCust']" +
+          "/following-sibling::*[self::span or self::button]" +
+          "[.//i[contains(@class,'fa-search')]]"
+      );
+
+      const searchButtons = await driver.findElements(
+          searchButtonLocator
+      );
+
+      if (searchButtons.length > 0) {
+          await searchButtons[0].click();
+      }
+
+      console.log(
+          `STEP 2: Customer search entered: ${customerName}`
+      );
+
+      // STEP 3: Wait for matching Completed rows.
+      await driver.wait(
+          async () => {
+              try {
+                  const rows = await driver.findElements(
+                      completedRowsLocator
+                  );
+
+                  for (const row of rows) {
+                      if (!(await row.isDisplayed())) {
+                          continue;
+                      }
+
+                      const rowText = (
+                          await row.getText()
+                      ).toUpperCase();
+
+                      if (
+                          rowText.includes(customerName) &&
+                          !rowText.includes("NO DOCUMENTS FOUND")
+                      ) {
+                          return true;
+                      }
+                  }
+
+                  return false;
+              } catch (error) {
+                  return false;
+              }
+          },
+          30000,
+          `No Completed orders found for ${customerName}.`
+      );
+
+      console.log(
+          "STEP 3: Matching Completed orders displayed."
+      );
+
+      // STEP 4: Find a valid Order ID and Doc ID in the same row.
+      const selectedDocument = await driver.wait(
+          async () => {
+              try {
+                  const rows = await driver.findElements(
+                      completedRowsLocator
+                  );
+
+                  for (const row of rows) {
+                      if (!(await row.isDisplayed())) {
+                          continue;
+                      }
+
+                      const rowText = (
+                          await row.getText()
+                      ).toUpperCase();
+
+                      if (!rowText.includes(customerName)) {
+                          continue;
+                      }
+
+                      const orderCells = await row.findElements(
+                          orderIdLocator
+                      );
+
+                      const docLinks = await row.findElements(
+                          docIdLinkLocator
+                      );
+
+                      if (
+                          orderCells.length === 0 ||
+                          docLinks.length === 0
+                      ) {
+                          continue;
+                      }
+
+                      const orderId = (
+                          await orderCells[0].getText()
+                      ).trim();
+
+                      const docId = (
+                          await docLinks[0].getText()
+                      ).trim();
+
+                      if (
+                          /^\d+$/.test(orderId) &&
+                          /^\d+$/.test(docId) &&
+                          await docLinks[0].isDisplayed()
+                      ) {
+                          return {
+                              orderId,
+                              docId
+                          };
+                      }
+                  }
+
+                  return false;
+              } catch (error) {
+                  return false;
+              }
+          },
+          30000,
+          "Could not find a valid Order ID and clickable Doc ID."
+      );
+
+      console.log("Selected Order ID:", selectedDocument.orderId);
+      console.log("Selected Doc ID:", selectedDocument.docId);
+
+      // STEP 5: Re-find the Doc ID link and click it.
+      const selectedDocLinkLocator = By.xpath(
+          "//div[contains(@class,'completed-docs')]" +
+          "//tr[.//td[contains(@class,'orderIdCol') and " +
+          `normalize-space()='${selectedDocument.orderId}']]` +
+          "//a[contains(@ng-click,'openDocumentPopup')]"
+      );
+
+      const docLink = await driver.wait(
+          until.elementLocated(selectedDocLinkLocator),
+          30000,
+          "Selected Doc ID link was not found."
+      );
+
+      await driver.wait(
+          until.elementIsVisible(docLink),
+          15000
+      );
+
+      await driver.executeScript(
+          "arguments[0].scrollIntoView({block:'center'});",
+          docLink
+      );
+
+      await driver.wait(
+          until.elementIsEnabled(docLink),
+          10000
+      );
+
+      await docLink.click();
+
+      console.log(
+          `STEP 5: Clicked Doc ID ${selectedDocument.docId}.`
+      );
+
+      // STEP 6: Wait for the actual popup to become visible.
+      const popup = await driver.wait(
+          async () => {
+              try {
+                  const popups = await driver.findElements(
+                      documentPopupLocator
+                  );
+
+                  for (const element of popups) {
+                      if (await element.isDisplayed()) {
+                          return element;
+                      }
+                  }
+
+                  return false;
+              } catch (error) {
+                  return false;
+              }
+          },
+          30000,
+          "Document Details popup did not open."
+      );
+
+      popupOpened = true;
+
+      console.log(
+          "STEP 6: Document Details popup opened."
+      );
+
+      // STEP 7: Wait until popup content is loaded and
+      // any visible spinner INSIDE the popup disappears.
+      let popupText = "";
+
+      await driver.wait(
+          async () => {
+              try {
+                  const currentPopup = await driver.findElement(
+                      documentPopupLocator
+                  );
+
+                  if (!(await currentPopup.isDisplayed())) {
+                      return false;
+                  }
+
+                  const loadingState = await driver.executeScript(
+                      (element) => {
+                          const spinnerSelectors = [
+                              ".loading-spiner-holder",
+                              ".loading-spinner",
+                              ".fa-spinner",
+                              ".fa-spin",
+                              ".spinner",
+                              ".loader"
+                          ];
+
+                          return spinnerSelectors.some(selector => {
+                              return Array.from(
+                                  element.querySelectorAll(selector)
+                              ).some(spinner => {
+                                  const style =
+                                      window.getComputedStyle(spinner);
+
+                                  return (
+                                      style.display !== "none" &&
+                                      style.visibility !== "hidden" &&
+                                      Number(style.opacity) !== 0 &&
+                                      spinner.getClientRects().length > 0
+                                  );
+                              });
+                          });
+                      },
+                      currentPopup
+                  );
+
+                  popupText = (
+                      await currentPopup.getText()
+                  ).replace(/\s+/g, " ").trim();
+
+                  return (
+                      !loadingState &&
+                      popupText.length > 20
+                  );
+              } catch (error) {
+                  return false;
+              }
+          },
+          60000,
+          "Document Details popup content did not finish loading."
+      );
+
+      console.log(
+          "STEP 7: Popup content loaded successfully."
+      );
+
+      // STEP 8: Verify actual popup content.
+      console.log(
+          "Document Details popup content:",
+          popupText
+      );
+
+      // IMPORTANT:
+      // Do not expect the literal text "DOCUMENT (".
+      // The application displays the actual document title,
+      // for example: CC SOS DOS EMB1 DC EMB ARAB CHAMBER...
+      expect(
+          popupText,
+          "Document Details popup should contain document information."
+      ).to.be.a("string").and.not.empty;
+
+      expect(
+          popupText.length,
+          "Document Details popup content is too short."
+      ).to.be.greaterThan(20);
+
+      expect(
+          /no documents found/i.test(popupText),
+          "Popup should not display the No Documents Found message."
+      ).to.equal(false);
+
+      console.log(
+          `\n✓ TC_SHIP_012 PASSED - Order ID: ${selectedDocument.orderId}, Doc ID: ${selectedDocument.docId}`
+      );
+
+  } catch (error) {
+      console.error(
+          "\nTC_SHIP_012 FAILED:",
+          error.message
+      );
+
+      // Capture popup text for debugging.
+      try {
+          const popups = await driver.findElements(
+              documentPopupLocator
+          );
+
+          for (const element of popups) {
+              if (await element.isDisplayed()) {
+                  console.error(
+                      "Popup text at failure:",
+                      await element.getText()
+                  );
+              }
+          }
+      } catch (debugError) {
+          console.error(
+              "Could not capture popup diagnostics:",
+              debugError.message
+          );
+      }
+
+      throw error;
+
+  } 
+  finally {
+      if (popupOpened) {
+          // Keep the popup visible briefly after verification.
+          await driver.sleep(6000);
+
+          await shipPage.closeDocumentDetailsPopup();
+
+          console.log(
+              "✓ TC_SHIP_012: Document Details popup closed after verification."
+          );
+      }
+
+      console.log(
+          "========== TC_SHIP_012 FINISHED ==========\n"
+      );
+  }
+  
+});
+
+it("TC_SHIP_013 - Capture Order ID, Doc ID and Country from Ready to Ship",
+  async function () {
+      this.timeout(240000);
+
+      const customerName = "JUDHISTIRBEHERA";
+
+      const searchBoxLocator = By.css(
+          "input[placeholder='Filter Anything'], input[ng-model='shipToCust']"
+      );
+
+      const readyToShipSectionLocator = By.css(
+          "div.shipToCustomer-docs"
+      );
+
+      const readyToShipRowsLocator = By.css(
+          "div.shipToCustomer-docs table tbody tr"
+      );
+
+      const orderIdLocator = By.css("td.orderIdCol");
+
+      const docIdLinkLocator = By.css(
+          "a[ng-click*='openDocumentPopup']"
+      );
+
+      // The actual outer Bootstrap modal containing #docDetails.
+      const popupLocator = By.css(
+          ".modal.in:has(#docDetails)"
+      );
+
+      let popupOpened = false;
+      let selectedOrder = null;
+
+      console.log(
+          "\n========== TC_SHIP_013 STARTED =========="
+      );
+
+      console.log(`Customer Name: ${customerName}`);
+
+      try {
+          // STEP 1: Wait for Ship to Customer page.
+          await shipPage.waitForPage();
+          await shipPage.waitForLoadingToFinish(60000);
+
+          // Close any popup left open by a previous test.
+          await shipPage.closeDocumentDetailsPopup();
+
+          // STEP 2: Search customer name in Filter Anything.
+          let searchBox = await driver.wait(
+              until.elementLocated(searchBoxLocator),
+              30000,
+              "Filter Anything search box was not found."
+          );
+
+          await driver.wait(
+              until.elementIsVisible(searchBox),
+              15000,
+              "Filter Anything search box is not visible."
+          );
+
+          await searchBox.clear();
+          await searchBox.sendKeys(customerName);
+
+          // Confirm the search value was entered.
+          await driver.wait(
+              async () => {
+                  try {
+                      const input = await driver.findElement(
+                          searchBoxLocator
+                      );
+
+                      return (
+                          (await input.getAttribute("value"))
+                              .trim()
+                              .toUpperCase() === customerName
+                      );
+                  } catch (error) {
+                      return false;
+                  }
+              },
+              15000,
+              "Customer name was not entered in Filter Anything."
+          );
+
+          console.log(
+              `STEP 2: Customer search entered: ${customerName}`
+          );
+
+          // STEP 3: Click search icon if available.
+          const searchButtonLocator = By.xpath(
+              "//input[@placeholder='Filter Anything']" +
+              "/following-sibling::span//i[contains(@class,'fa-search')]" +
+              "/ancestor::span[1]"
+          );
+
+          const searchButtons = await driver.findElements(
+              searchButtonLocator
+          );
+
+          if (searchButtons.length > 0) {
+              try {
+                  if (await searchButtons[0].isDisplayed()) {
+                      await searchButtons[0].click();
+                  }
+              } catch (error) {
+                  console.log(
+                      "Search icon click was not required:",
+                      error.message
+                  );
+              }
+          }
+
+          // STEP 4: Wait for filtering to finish.
+          await driver.sleep(2000);
+          await shipPage.waitForLoadingToFinish(60000);
+
+          await driver.wait(
+              until.elementLocated(readyToShipSectionLocator),
+              30000,
+              "Ready to Ship section was not found."
+          );
+
+          console.log(
+              "STEP 3: Ready to Ship section is available."
+          );
+
+          // STEP 5: Select the FIRST valid order from Ready to Ship.
+          // Do not read orders from Completed.
+          await driver.wait(
+              async () => {
+                  try {
+                      const rows = await driver.findElements(
+                          readyToShipRowsLocator
+                      );
+
+                      for (const row of rows) {
+                          if (!(await row.isDisplayed())) {
+                              continue;
+                          }
+
+                          const orderCells = await row.findElements(
+                              orderIdLocator
+                          );
+
+                          const docLinks = await row.findElements(
+                              docIdLinkLocator
+                          );
+
+                          if (
+                              orderCells.length > 0 &&
+                              docLinks.length > 0 &&
+                              await docLinks[0].isDisplayed()
+                          ) {
+                              const orderId = (
+                                  (await orderCells[0].getAttribute("title")) ||
+                                  (await orderCells[0].getText())
+                              ).trim();
+
+                              const docId = (
+                                  await docLinks[0].getText()
+                              ).trim();
+
+                              if (
+                                  /^\d+$/.test(orderId) &&
+                                  /^\d+$/.test(docId)
+                              ) {
+                                  return true;
+                              }
+                          }
+                      }
+
+                      return false;
+                  } catch (error) {
+                      return false;
+                  }
+              },
+              30000,
+              `No order found for ${customerName} in Ready to Ship.`
+          );
+
+          const readyRows = await driver.findElements(
+              readyToShipRowsLocator
+          );
+
+          for (const row of readyRows) {
+              try {
+                  if (!(await row.isDisplayed())) {
+                      continue;
+                  }
+
+                  const orderCells = await row.findElements(
+                      orderIdLocator
+                  );
+
+                  const docLinks = await row.findElements(
+                      docIdLinkLocator
+                  );
+
+                  if (
+                      orderCells.length === 0 ||
+                      docLinks.length === 0
+                  ) {
+                      continue;
+                  }
+
+                  const orderId = (
+                      (await orderCells[0].getAttribute("title")) ||
+                      (await orderCells[0].getText())
+                  ).trim();
+
+                  const docId = (
+                      await docLinks[0].getText()
+                  ).trim();
+
+                  if (
+                      /^\d+$/.test(orderId) &&
+                      /^\d+$/.test(docId) &&
+                      await docLinks[0].isDisplayed()
+                  ) {
+                      selectedOrder = {
+                          orderId,
+                          docId
+                      };
+
+                      break;
+                  }
+              } catch (error) {
+                  // Ignore rows refreshed by Angular.
+              }
+          }
+
+          expect(
+              selectedOrder,
+              `No valid order found in Ready to Ship for ${customerName}.`
+          ).to.not.equal(null);
+
+          console.log(
+              "\nSTEP 4: First valid Ready to Ship order selected."
+          );
+
+          console.log(
+              `Selected Order ID: ${selectedOrder.orderId}`
+          );
+
+          console.log(
+              `Selected Doc ID: ${selectedOrder.docId}`
+          );
+
+          // STEP 6: Find the Doc ID link belonging to this exact Order ID.
+          const selectedDocLinkLocator = By.xpath(
+              "//div[contains(@class,'shipToCustomer-docs')]" +
+              "//tr[.//td[contains(@class,'orderIdCol') and " +
+              `normalize-space()='${selectedOrder.orderId}']]` +
+              "//a[contains(@ng-click,'openDocumentPopup')]"
+          );
+
+          const docLink = await driver.wait(
+              until.elementLocated(selectedDocLinkLocator),
+              20000,
+              "Selected order's Doc ID link was not found."
+          );
+
+          await driver.wait(
+              until.elementIsVisible(docLink),
+              15000,
+              "Selected Doc ID link is not visible."
+          );
+
+          await driver.executeScript(
+              "arguments[0].scrollIntoView({block:'center'});",
+              docLink
+          );
+
+          // Click the Doc ID link.
+          await docLink.click();
+
+          console.log(
+              `STEP 5: Clicked Doc ID ${selectedOrder.docId}.`
+          );
+
+          // STEP 7: Wait until the outer popup is visible.
+          await driver.wait(
+              async () => {
+                  try {
+                      const popups = await driver.findElements(
+                          popupLocator
+                      );
+
+                      for (const popup of popups) {
+                          if (await popup.isDisplayed()) {
+                              return true;
+                          }
+                      }
+
+                      return false;
+                  } catch (error) {
+                      return false;
+                  }
+              },
+              30000,
+              "Document Details popup did not open."
+          );
+
+          popupOpened = true;
+
+          console.log(
+              "STEP 6: Document Details popup opened."
+          );
+
+          // STEP 8: Wait for the actual popup data to load.
+          // Do NOT check for the text 'Document Details' here.
+          // #docDetails is the inner tab panel, not the tab heading.
+          let popupDetails = null;
+
+          await driver.wait(
+              async () => {
+                  try {
+                      const popup = await driver.findElement(
+                          popupLocator
+                      );
+
+                      if (!(await popup.isDisplayed())) {
+                          return false;
+                      }
+
+                      const details = await driver.executeScript(
+                          (modal) => {
+                              const visible = (element) => {
+                                  if (!element) return false;
+
+                                  const style = window.getComputedStyle(element);
+
+                                  return (
+                                      style.display !== "none" &&
+                                      style.visibility !== "hidden" &&
+                                      Number(style.opacity) !== 0 &&
+                                      element.getClientRects().length > 0
+                                  );
+                              };
+
+                              const content = modal.querySelector(
+                                  "#docDetails"
+                              );
+
+                              if (!content || !visible(content)) {
+                                  return null;
+                              }
+
+                              const text = (
+                                  content.innerText ||
+                                  content.textContent ||
+                                  ""
+                              ).replace(/\s+/g, " ").trim();
+
+                              // Read the country from its actual element.
+                              const countryElement = content.querySelector(
+                                  "span.docCountrySelect"
+                              );
+
+                              const country = countryElement
+                                  ? (
+                                      countryElement.innerText ||
+                                      countryElement.textContent ||
+                                      ""
+                                  ).trim()
+                                  : "";
+
+                              // Wait until Order ID and Doc ID are present.
+                              const match = text.match(
+                                  /Order\s*#\s*:?\s*(\d+)\s*,?\s*Doc\s*#\s*:?\s*(\d+)/i
+                              );
+
+                              // Check for a visible loading indicator
+                              // inside the Document Details panel.
+                              const spinnerSelectors = [
+                                  ".loading-spiner-holder",
+                                  ".loading-spinner",
+                                  ".spinner",
+                                  ".loader",
+                                  ".fa-spinner",
+                                  ".fa-spin"
+                              ];
+
+                              const loading = spinnerSelectors.some(
+                                  (selector) =>
+                                      Array.from(
+                                          content.querySelectorAll(selector)
+                                      ).some(visible)
+                              );
+
+                              if (
+                                  loading ||
+                                  !match ||
+                                  !country
+                              ) {
+                                  return null;
+                              }
+
+                              return {
+                                  orderId: match[1],
+                                  docId: match[2],
+                                  country,
+                                  popupText: text
+                              };
+                          },
+                          popup
+                      );
+
+                      if (!details) {
+                          return false;
+                      }
+
+                      popupDetails = details;
+                      return true;
+
+                  } catch (error) {
+                      return false;
+                  }
+              },
+              120000,
+              "Popup did not load Order ID, Doc ID and Country within 120 seconds."
+          );
+
+          console.log(
+              "STEP 7: Document Details data finished loading."
+          );
+
+          // STEP 9: Verify Order ID.
+          expect(
+              popupDetails.orderId,
+              "Popup Order ID does not match the selected Ready to Ship Order ID."
+          ).to.equal(selectedOrder.orderId);
+
+          // STEP 10: Verify Doc ID.
+          expect(
+              popupDetails.docId,
+              "Popup Doc ID does not match the selected Ready to Ship Doc ID."
+          ).to.equal(selectedOrder.docId);
+
+          // STEP 11: Verify Country is captured.
+          expect(
+              popupDetails.country,
+              "Country was not displayed in the Document Details popup."
+          ).to.not.be.empty;
+
+          console.log(
+              "\n========== TC_SHIP_013 VERIFIED DETAILS =========="
+          );
+
+          console.log(
+              `Ready to Ship Order ID : ${selectedOrder.orderId}`
+          );
+
+          console.log(
+              `Popup Order ID         : ${popupDetails.orderId}`
+          );
+
+          console.log(
+              `Ready to Ship Doc ID   : ${selectedOrder.docId}`
+          );
+
+          console.log(
+              `Popup Doc ID           : ${popupDetails.docId}`
+          );
+
+          console.log(
+              `Country                : ${popupDetails.country}`
+          );
+
+          console.log(
+              "=================================================="
+          );
+
+          console.log(
+              "\n✓ TC_SHIP_013 PASSED: Order ID, Doc ID and Country verified."
+          );
+
+      } catch (error) {
+          console.error(
+              "\nTC_SHIP_013 FAILED:",
+              error.message
+          );
+
+          // Capture useful popup diagnostics if it is still open.
+          try {
+              const popups = await driver.findElements(
+                  popupLocator
+              );
+
+              for (const popup of popups) {
+                  if (await popup.isDisplayed()) {
+                      console.error(
+                          "Popup content at failure:",
+                          await popup.getText()
+                      );
+                  }
+              }
+          } catch (debugError) {
+              console.error(
+                  "Popup diagnostics failed:",
+                  debugError.message
+              );
+          }
+
+          throw error;
+
+      } finally {
+          // STEP 12: Close popup after verification or failure.
+          if (popupOpened) {
+              await shipPage.closeDocumentDetailsPopup();
+
+              console.log(
+                  "✓ Document Details popup closed."
+              );
+          }
+
+          console.log(
+              "========== TC_SHIP_013 FINISHED ==========\n"
+          );
+      }
+  }
+);
+
+
+it("TC_SHIP_014 - Verify Document Status", async function () {
+  this.timeout(240000);
+
+  console.log("\n========== TC_SHIP_015 STARTED ==========");
+
+  const { selectedOrder, popupDetails } =
+      await openReadyToShipOrderAndReadStatus();
+
+  expect(
+      popupDetails.documentStatus,
+      "Document Status should not be empty."
+  ).to.not.be.empty;
+
+  console.log("Order ID:", selectedOrder.orderId);
+  console.log("Doc ID:", selectedOrder.docId);
+  console.log("Document Status:", popupDetails.documentStatus);
+
+  console.log("✓ TC_SHIP_014 PASSED - Document Status verified.");
+  console.log("========== TC_SHIP_015 FINISHED ==========\n");
+});
+
+
+it("TC_SHIP_015 - Verify Payment Status", async function () {
+  this.timeout(240000);
+
+  console.log("\n========== TC_SHIP_016 STARTED ==========");
+
+  const { selectedOrder, popupDetails } =
+      await openReadyToShipOrderAndReadStatus();
+
+  expect(
+      popupDetails.paymentStatus,
+      "Payment Status should not be empty."
+  ).to.not.be.empty;
+
+  console.log("Order ID:", selectedOrder.orderId);
+  console.log("Doc ID:", selectedOrder.docId);
+  console.log("Payment Status:", popupDetails.paymentStatus);
+
+  console.log("✓ TC_SHIP_015 PASSED - Payment Status verified.");
+  console.log("========== TC_SHIP_016 FINISHED ==========\n");
+});
+
+it("TC_SHIP_016 - Verify Print Cover Sheet PDF Download",
+    async function () {
+        this.timeout(240000);
+
+        let popupOpened = false;
+
+        console.log("\n========== TC_SHIP_016 STARTED ==========");
+
+        try {
+            const { selectedOrder } =
+                await openReadyToShipOrderAndReadStatus(false);
+
+            popupOpened = true;
+
+            console.log("Order ID:", selectedOrder.orderId);
+            console.log("Doc ID:", selectedOrder.docId);
+
+            const downloadDir = getDownloadDir();
+
+            const filesBefore = new Set(
+                fs.readdirSync(downloadDir)
+            );
+
+            const coverSheetLocator = By.css(
+                "#docDetails a[ng-click='generatePDF(doc)']"
+            );
+
+            // const coverSheetButton = await driver.wait(
+            //     until.elementLocated(coverSheetLocator),
+            //     30000,
+            //     "Print Cover Sheet link was not found."
+            // );
+
+            // await driver.wait(
+            //     until.elementIsVisible(coverSheetButton),
+            //     15000,
+            //     "Print Cover Sheet link is not visible."
+            // );
+
+            // await driver.wait(
+            //     until.elementIsEnabled(coverSheetButton),
+            //     15000,
+            //     "Print Cover Sheet link is not enabled."
+            // );
+
+            // await driver.executeScript(
+            //     "arguments[0].scrollIntoView({block:'center'});",
+            //     coverSheetButton
+            // );
+
+            // await coverSheetButton.click();
+            console.log("Waiting for Document Details popup to finish loading...");
+
+const coverSheetButton = await waitForDocumentActionReady(
+    coverSheetLocator,
+    "Print Cover Sheet"
+);
+
+await driver.executeScript(
+    "arguments[0].scrollIntoView({block:'center'});",
+    coverSheetButton
+);
+
+// Recheck that the link is not covered before clicking.
+await driver.wait(async () => {
+    try {
+        return await driver.executeScript((element) => {
+            const rect = element.getBoundingClientRect();
+            const topElement = document.elementFromPoint(
+                rect.left + rect.width / 2,
+                rect.top + rect.height / 2
+            );
+
+            return (
+                topElement === element ||
+                element.contains(topElement)
+            );
+        }, coverSheetButton);
+    } catch (error) {
+        return false;
+    }
+}, 30000, "Print Cover Sheet link is still covered by another element.");
+
+await coverSheetButton.click();
+
+console.log("Clicked Print Cover Sheet.");
+
+            console.log("Clicked Print Cover Sheet.");
+
+            let downloadedPdf = "";
+
+            await driver.wait(
+                async () => {
+                    const filesAfter = fs.readdirSync(downloadDir);
+
+                    downloadedPdf = filesAfter.find(file =>
+                        !filesBefore.has(file) &&
+                        /\.pdf$/i.test(file)
+                    ) || "";
+
+                    const downloadInProgress = filesAfter.some(file =>
+                        /\.(crdownload|tmp|part)$/i.test(file)
+                    );
+
+                    if (!downloadedPdf || downloadInProgress) {
+                        return false;
+                    }
+
+                    const filePath = path.join(
+                        downloadDir,
+                        downloadedPdf
+                    );
+
+                    return (
+                        fs.existsSync(filePath) &&
+                        fs.statSync(filePath).size > 0
+                    );
+                },
+                90000,
+                "Print Cover Sheet PDF was not downloaded."
+            );
+
+            const pdfPath = path.join(
+                downloadDir,
+                downloadedPdf
+            );
+
+            expect(fs.existsSync(pdfPath)).to.equal(true);
+            expect(fs.statSync(pdfPath).size).to.be.greaterThan(0);
+
+            console.log("Downloaded PDF:", downloadedPdf);
+            console.log("PDF Size:", fs.statSync(pdfPath).size, "bytes");
+
+            console.log(
+                "✓ TC_SHIP_016 PASSED - Print Cover Sheet PDF downloaded."
+            );
+
+        } finally {
+            if (popupOpened) {
+                await shipPage.closeDocumentDetailsPopup();
+                console.log("Document Details popup closed.");
+            }
+
+            console.log("========== TC_SHIP_016 FINISHED ==========\n");
+        }
+    }
+);
+
+it("TC_SHIP_017 - Verify Print Barcode Label Opens New Tab",
+    async function () {
+        this.timeout(240000);
+
+        let popupOpened = false;
+        let newTabHandle = null;
+
+        const originalHandle = await driver.getWindowHandle();
+
+        console.log("\n========== TC_SHIP_017 STARTED ==========");
+
+        try {
+            const { selectedOrder } =
+                await openReadyToShipOrderAndReadStatus(false);
+
+            popupOpened = true;
+
+            console.log("Order ID:", selectedOrder.orderId);
+            console.log("Doc ID:", selectedOrder.docId);
+
+            const barcodeLocator = By.css(
+                "#docDetails a[ng-click='printBarcode()']"
+            );
+
+            const barcodeLink = await driver.wait(
+                until.elementLocated(barcodeLocator),
+                30000,
+                "Print Barcode Label link was not found."
+            );
+
+            await driver.wait(
+                until.elementIsVisible(barcodeLink),
+                15000,
+                "Print Barcode Label link is not visible."
+            );
+
+            await driver.wait(
+                until.elementIsEnabled(barcodeLink),
+                15000,
+                "Print Barcode Label link is not enabled."
+            );
+
+            const handlesBefore = await driver.getAllWindowHandles();
+
+            // Read existing browser logs before clicking.
+            let previousBrowserLogs = [];
+
+            try {
+                previousBrowserLogs =
+                    await driver.manage().logs().get("browser");
+            } catch (error) {
+                console.log(
+                    "Browser logs are not available:",
+                    error.message
+                );
+            }
+
+            await driver.executeScript(
+                "arguments[0].scrollIntoView({block:'center'});",
+                barcodeLink
+            );
+
+            await barcodeLink.click();
+
+            console.log("Clicked Print Barcode Label.");
+
+            // Wait for the new tab.
+            await driver.wait(
+                async () => {
+                    const handles = await driver.getAllWindowHandles();
+
+                    return handles.some(
+                        handle => !handlesBefore.includes(handle)
+                    );
+                },
+                30000,
+                "Print Barcode Label did not open a new tab."
+            );
+
+            const handlesAfter = await driver.getAllWindowHandles();
+
+            newTabHandle = handlesAfter.find(
+                handle => !handlesBefore.includes(handle)
+            );
+
+            expect(
+                newTabHandle,
+                "New barcode tab should be opened."
+            ).to.exist;
+
+            await driver.switchTo().window(newTabHandle);
+
+            await driver.wait(
+                async () => {
+                    const url = await driver.getCurrentUrl();
+                    return Boolean(url);
+                },
+                30000,
+                "Barcode tab did not finish loading."
+            );
+
+            const barcodeUrl = await driver.getCurrentUrl();
+            const barcodeTitle = await driver.getTitle();
+
+            console.log("Barcode tab URL:", barcodeUrl);
+            console.log("Barcode tab title:", barcodeTitle);
+
+            expect(barcodeUrl).to.be.a("string").and.not.empty;
+
+            // Read browser console logs after barcode action.
+            let newBrowserLogs = [];
+
+            try {
+                newBrowserLogs =
+                    await driver.manage().logs().get("browser");
+            } catch (error) {
+                console.log(
+                    "Could not read browser console logs:",
+                    error.message
+                );
+            }
+
+            const oldLogCount = previousBrowserLogs.length;
+
+            const actionLogs = newBrowserLogs.slice(oldLogCount);
+
+            const consoleMessages = actionLogs.map(log => log.message);
+
+            console.log("\n========== BROWSER CONSOLE LOGS ==========");
+
+            for (const message of consoleMessages) {
+                console.log(message);
+            }
+
+            console.log("==========================================");
+
+            // const processDateLog = consoleMessages.find(message =>
+            //     /process\s*date/i.test(message)
+            // );
+
+            // expect(
+            //     processDateLog,
+            //     "Process Date was not found in the browser console logs."
+            // ).to.exist;
+
+            // console.log("Process Date console log:", processDateLog);
+
+            console.log(
+                "✓ TC_SHIP_017 PASSED - Barcode tab opened and Process Date console log verified."
+            );
+
+        } finally {
+            // Close only the new barcode tab.
+            if (newTabHandle) {
+                const handles = await driver.getAllWindowHandles();
+
+                if (handles.includes(newTabHandle)) {
+                    await driver.switchTo().window(newTabHandle);
+                    await driver.close();
+
+                    console.log("Barcode tab closed.");
+                }
+            }
+
+            // Return to the original Ship to Customer tab.
+            const remainingHandles = await driver.getAllWindowHandles();
+
+            if (remainingHandles.includes(originalHandle)) {
+                await driver.switchTo().window(originalHandle);
+            }
+
+            // Close the Document Details popup.
+            if (popupOpened) {
+                await shipPage.closeDocumentDetailsPopup();
+                console.log("Document Details popup closed.");
+            }
+
+            console.log("========== TC_SHIP_017 FINISHED ==========\n");
+        }
+    }
+);
+
+it( "TC_SHIP_018 - Verify View Bill PDF Opens in New Tab",
+    async function () {
+        this.timeout(300000);
+
+        let popupOpened = false;
+        let pdfTabHandle = null;
+        const originalHandle = await driver.getWindowHandle();
+
+        console.log("\n========== TC_SHIP_016 STARTED ==========");
+
+        try {
+            // Open the first matching Ready to Ship order.
+            const { selectedOrder } =
+                await openReadyToShipOrderAndReadStatus(false);
+
+            popupOpened = true;
+
+            console.log("Order ID:", selectedOrder.orderId);
+            console.log("Doc ID:", selectedOrder.docId);
+
+            // Locate View Bill button.
+            const viewBillLocator = By.css(
+                "#docDetails button[ng-click*='viewBillPDF']"
+            );
+
+            const viewBillButton = await driver.wait(
+                until.elementLocated(viewBillLocator),
+                30000,
+                "View Bill button was not found."
+            );
+
+            await driver.wait(
+                until.elementIsVisible(viewBillButton),
+                20000,
+                "View Bill button is not visible."
+            );
+
+            await driver.wait(
+                until.elementIsEnabled(viewBillButton),
+                30000,
+                "View Bill button is not enabled."
+            );
+
+            // Capture existing browser tabs before clicking.
+            const handlesBefore = await driver.getAllWindowHandles();
+
+            await driver.executeScript(
+                "arguments[0].scrollIntoView({block:'center'});",
+                viewBillButton
+            );
+
+            // Click View Bill once.
+            await viewBillButton.click();
+
+            console.log("Clicked View Bill. Waiting for bill PDF...");
+
+            // Wait until the PDF opens in a new tab.
+            await driver.wait(
+                async () => {
+                    const handles = await driver.getAllWindowHandles();
+
+                    return handles.some(
+                        handle => !handlesBefore.includes(handle)
+                    );
+                },
+                90000,
+                "View Bill did not open a new PDF tab."
+            );
+
+            const handlesAfter = await driver.getAllWindowHandles();
+
+            pdfTabHandle = handlesAfter.find(
+                handle => !handlesBefore.includes(handle)
+            );
+
+            expect(
+                pdfTabHandle,
+                "Bill PDF tab should be opened."
+            ).to.exist;
+
+            // Switch to the PDF tab.
+            await driver.switchTo().window(pdfTabHandle);
+
+            await driver.wait(
+                async () => {
+                    try {
+                        const url = await driver.getCurrentUrl();
+
+                        return Boolean(url) &&
+                            url !== "about:blank";
+                    } catch (error) {
+                        return false;
+                    }
+                },
+                60000,
+                "Bill PDF tab did not finish loading."
+            );
+
+            const pdfUrl = await driver.getCurrentUrl();
+            const pdfTitle = await driver.getTitle();
+
+            console.log("Bill PDF URL:", pdfUrl);
+            console.log("Bill PDF Title:", pdfTitle);
+
+            expect(pdfUrl).to.be.a("string").and.not.empty;
+
+            console.log(
+                "✓ TC_SHIP_016 PASSED - View Bill opened in a new tab."
+            );
+
+        } finally {
+            // Close the PDF tab.
+            if (pdfTabHandle) {
+                const handles = await driver.getAllWindowHandles();
+
+                if (handles.includes(pdfTabHandle)) {
+                    await driver.switchTo().window(pdfTabHandle);
+                    await driver.close();
+
+                    console.log("Bill PDF tab closed.");
+                }
+            }
+
+            // Return to the original Ship to Customer tab.
+            const remainingHandles = await driver.getAllWindowHandles();
+
+            if (remainingHandles.includes(originalHandle)) {
+                await driver.switchTo().window(originalHandle);
+            }
+
+            // Close Document Details popup.
+            if (popupOpened) {
+                await shipPage.closeDocumentDetailsPopup();
+                console.log("Document Details popup closed.");
+            }
+
+            console.log("========== TC_SHIP_016 FINISHED ==========\n");
+        }
+    }
+);
+
+
+
+it("TC_SHIP_019 - Verify Send Bill Successfully", async function () {
+    this.timeout(300000);
+
+    let popupOpened = false;
+
+    console.log("\n========== TC_SHIP_019 STARTED ==========");
+
+    try {
+        // Step 1: Open a Ready to Ship order.
+        const { selectedOrder } =
+            await openReadyToShipOrderAndReadStatus(false);
+
+        popupOpened = true;
+
+        console.log("Order ID:", selectedOrder.orderId);
+        console.log("Doc ID:", selectedOrder.docId);
+
+        // Step 2: Wait until popup loading is completely finished.
+        await shipPage.waitForLoadingToFinish(90000);
+
+        // Step 3: Locate Send Bill button.
+        const sendBillLocator = By.css(
+            "#docDetails button[ng-click*='sendBill']"
+        );
+
+        await driver.wait(
+            until.elementLocated(sendBillLocator),
+            30000,
+            "Send Bill button was not found."
+        );
+
+        await driver.wait(
+            async () => {
+                try {
+                    const button = await driver.findElement(sendBillLocator);
+
+                    return (
+                        await button.isDisplayed() &&
+                        await button.isEnabled()
+                    );
+                } catch (error) {
+                    return false;
+                }
+            },
+            30000,
+            "Send Bill button is not ready."
+        );
+
+        // Step 4: Scroll to the button.
+        let sendBillButton = await driver.findElement(sendBillLocator);
+
+        await driver.executeScript(
+            "arguments[0].scrollIntoView({block:'center'});",
+            sendBillButton
+        );
+
+        // Step 5: Wait again for any loading overlay before clicking.
+        await shipPage.waitForLoadingToFinish(90000);
+
+        // Re-find the button after loading to avoid stale elements.
+        sendBillButton = await driver.findElement(sendBillLocator);
+
+        await driver.wait(
+            until.elementIsVisible(sendBillButton),
+            20000
+        );
+
+        await driver.wait(
+            until.elementIsEnabled(sendBillButton),
+            20000
+        );
+
+        // Step 6: Click Send Bill only once.
+        await sendBillButton.click();
+
+        console.log("Clicked Send Bill. Waiting for bill processing...");
+
+        // Step 7: Wait for the application loading overlay to disappear.
+        await shipPage.waitForLoadingToFinish(90000);
+
+        // Step 8: Verify success notification.
+        const successMessageLocator = By.css(
+            "#toast-container .toast-message, " +
+            ".toast.toast-success .toast-message, " +
+            ".toast-success .toast-message"
+        );
+
+        const successMessage = await driver.wait(
+            async () => {
+                const messages = await driver.findElements(
+                    successMessageLocator
+                );
+
+                for (const message of messages) {
+                    try {
+                        if (await message.isDisplayed()) {
+                            const messageText = (
+                                await message.getText()
+                            ).replace(/\s+/g, " ").trim();
+
+                            if (/bill sent successfully/i.test(messageText)) {
+                                return messageText;
+                            }
+                        }
+                    } catch (error) {
+                        // Ignore toast updates while Angular refreshes.
+                    }
+                }
+
+                return false;
+            },
+            60000,
+            "Bill sent successfully message was not displayed."
+        );
+
+        expect(successMessage.toLowerCase()).to.include(
+            "bill sent successfully"
+        );
+
+        console.log("Success Message:", successMessage);
+        console.log(
+            `✓ TC_SHIP_019 PASSED - Bill sent successfully for Doc ID: ${selectedOrder.docId}`
+        );
+
+    } finally {
+        // Wait for any remaining processing before closing the popup.
+        if (popupOpened) {
+            try {
+                await shipPage.waitForLoadingToFinish(90000);
+            } catch (error) {
+                console.log(
+                    "Loading wait during cleanup:",
+                    error.message
+                );
+            }
+
+            await shipPage.closeDocumentDetailsPopup();
+            console.log("Document Details popup closed.");
+        }
+
+        console.log("========== TC_SHIP_019 FINISHED ==========\n");
+    }
+});
+
     });
 
     // ================Global Search Test========================

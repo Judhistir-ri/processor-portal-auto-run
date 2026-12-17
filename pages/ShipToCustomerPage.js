@@ -18,6 +18,18 @@ class ShipToCustomerPage {
         this.readyToShipTable = By.xpath(
             "//div[contains(@class,'shipToCustomer-docs')]//table"
         );
+
+        this.completeReadyToShipButton = By.css(
+            "div.shipToCustomer-docs button[ng-click*='generateShipping(readyToShipWithAllDoc)']"
+        );
+        
+        this.readyToShipCheckboxes = By.css(
+            "div.shipToCustomer-docs input[type='checkbox']"
+        );
+        
+        this.completeErrorToast = By.css(
+            "#toast-container .toast-message"
+        );
     }
 
     async open() {
@@ -579,40 +591,7 @@ class ShipToCustomerPage {
     }
     
 
-    // async saveAndComplete() {
-    //     const button =
-    //         await this.driver.wait(
-    //             until.elementLocated(
-    //                 By.xpath(
-    //                     "//button[contains(normalize-space(),'Save & Complete')]"
-    //                 )
-    //             ),
-    //             30000
-    //         );
-
-    //     await this.driver.wait(
-    //         until.elementIsVisible(button),
-    //         15000
-    //     );
-
-    //     await this.driver.wait(
-    //         until.elementIsEnabled(button),
-    //         30000
-    //     );
-
-    //     await this.driver.executeScript(
-    //         "arguments[0].scrollIntoView({block:'center'});",
-    //         button
-    //     );
-
-    //     await this.driver.sleep(1000);
-
-    //     await button.click();
-
-    //     await this.driver.sleep(10000);
-
-    //     await this.waitForLoadingToFinish();
-    // }
+    
     async saveAndComplete() {
     // Make sure any loading operation is finished
     await this.waitForLoadingToFinish();
@@ -707,31 +686,6 @@ class ShipToCustomerPage {
     }
     
 
-    // async verifyCompleted(orderId) {
-    //     await this.searchOrder(orderId);
-
-    //     const rows =
-    //         await this.driver.findElements(
-    //             this.getOrderRow(orderId)
-    //         );
-
-    //     for (const row of rows) {
-    //         if (!(await row.isDisplayed())) {
-    //             continue;
-    //         }
-
-    //         const text =
-    //             (await row.getText()).trim();
-
-    //         if (/completed/i.test(text)) {
-    //             return true;
-    //         }
-    //     }
-
-    //     throw new Error(
-    //         `Order ID ${orderId} was not found in Ship to Customer Completed.`
-    //     );
-    // }
 
     async verifyCompleted(orderId) {
     // Refresh Ship to Customer
@@ -806,7 +760,146 @@ class ShipToCustomerPage {
     return true;
     }
     
+    async verifyCompleteWithoutSelectingDocument() {
+        const expectedMessage =
+            "Please select at least one document to complete.";
     
+        console.log("\n========== TC_SHIP_005: Complete Without Selecting Document ==========");
+    
+        await this.waitForPage();
+        await this.waitForLoadingToFinish();
+    
+        // Step 1: Locate the Ready to Ship section.
+        const readySection = await this.driver.wait(
+            until.elementLocated(this.readyToShipSection),
+            30000,
+            "Ready to Ship section was not found."
+        );
+    
+        await this.driver.wait(
+            until.elementIsVisible(readySection),
+            15000,
+            "Ready to Ship section is not visible."
+        );
+    
+        // Step 2: Make sure no document checkbox is selected.
+        const checkboxes = await readySection.findElements(
+            this.readyToShipCheckboxes
+        );
+    
+        for (const checkbox of checkboxes) {
+            if (await checkbox.isSelected()) {
+                if (await checkbox.isEnabled()) {
+                    await checkbox.click();
+                } else {
+                    throw new Error(
+                        "A document checkbox is selected but cannot be unchecked."
+                    );
+                }
+            }
+        }
+    
+        // Step 3: Verify that no checkbox remains selected.
+        const selectedCount = await this.driver.executeScript(
+            (section) => {
+                return Array.from(
+                    section.querySelectorAll("input[type='checkbox']")
+                ).filter(checkbox => checkbox.checked).length;
+            },
+            readySection
+        );
+    
+        console.log(`Selected document count: ${selectedCount}`);
+    
+        if (selectedCount !== 0) {
+            throw new Error(
+                `Expected zero selected documents, but found ${selectedCount}.`
+            );
+        }
+    
+        // Step 4: Locate the Complete button.
+        const completeButton = await this.driver.wait(
+            until.elementLocated(this.completeReadyToShipButton),
+            30000,
+            "Ready to Ship Complete button was not found."
+        );
+    
+        await this.driver.wait(
+            until.elementIsVisible(completeButton),
+            15000,
+            "Complete button is not visible."
+        );
+    
+        await this.driver.executeScript(
+            "arguments[0].scrollIntoView({block: 'center'});",
+            completeButton
+        );
+    
+        // Step 5: Click Complete without selecting any document.
+        await this.driver.wait(
+            until.elementIsEnabled(completeButton),
+            10000,
+            "Complete button is disabled and cannot be clicked."
+        );
+    
+        console.log("Clicking Complete without selecting a document...");
+    
+        await completeButton.click();
+    
+        // Step 6: Verify the exact validation message.
+        await this.driver.wait(async () => {
+            const toastMessages = await this.driver.findElements(
+                this.completeErrorToast
+            );
+    
+            for (const toast of toastMessages) {
+                try {
+                    if (
+                        await toast.isDisplayed() &&
+                        (await toast.getText()).trim() === expectedMessage
+                    ) {
+                        return true;
+                    }
+                } catch (error) {
+                    // Toast may be refreshed while polling.
+                }
+            }
+    
+            return false;
+        }, 15000, `Expected validation message was not displayed: "${expectedMessage}"`);
+    
+        const actualMessage = await this.driver.executeScript(() => {
+            const messages = Array.from(
+                document.querySelectorAll("#toast-container .toast-message")
+            );
+    
+            const visibleMessage = messages.find(element => {
+                const style = window.getComputedStyle(element);
+    
+                return style.display !== "none" &&
+                    style.visibility !== "hidden" &&
+                    element.getClientRects().length > 0;
+            });
+    
+            return visibleMessage
+                ? (visibleMessage.innerText || "").trim()
+                : "";
+        });
+    
+        console.log("Actual validation message:", actualMessage);
+    
+        if (actualMessage !== expectedMessage) {
+            throw new Error(
+                `Validation message mismatch. Expected: "${expectedMessage}", Actual: "${actualMessage}"`
+            );
+        }
+    
+        console.log(
+            "✓ TC_SHIP_005 passed: Correct validation message displayed."
+        );
+    
+        return actualMessage;
+    }
     
 }
 
