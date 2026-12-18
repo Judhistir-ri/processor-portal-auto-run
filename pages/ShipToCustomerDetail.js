@@ -953,6 +953,256 @@ async waitForFilterResults(timeout = 60000) {
     console.log(`✓ Category selected and results loaded: ${categoryName}`);
     }
     
+
+    /**
+     * Close only the Ship to Customer Document Details modal.
+     * Safe to call when the modal is already closed.
+     */
+    async closeDocumentDetailsPopup(timeout = 15000) {
+        const modalLocator = By.css("div.modal.in[role='dialog']");
+        const closeLocators = [
+            By.css("div.modal.in .modal-header button.close"),
+            By.css("div.modal.in .modal-header .close"),
+            By.css("div.modal.in button[ng-click='cancel()']"),
+            By.css("div.modal.in button[aria-label='Close']"),
+            By.css("div.modal.in .modal-header button")
+        ];
+
+        const findDocumentModal = async () => {
+            const modals = await this.driver.findElements(modalLocator);
+            for (const modal of modals) {
+                try {
+                    if (!(await modal.isDisplayed())) continue;
+                    const containsDetails = await this.driver.executeScript(
+                        "return arguments[0].querySelector('#docDetails') !== null;",
+                        modal
+                    );
+                    if (containsDetails) return modal;
+                } catch (_) {
+                    // Angular may replace the modal during a digest cycle.
+                }
+            }
+            return null;
+        };
+
+        let modal = await findDocumentModal();
+        if (!modal) {
+            return false;
+        }
+
+        // Prefer the modal's own close control. Re-find it after every
+        // lookup because Angular can replace modal nodes.
+        let closeClicked = false;
+        for (const locator of closeLocators) {
+            const buttons = await this.driver.findElements(locator);
+            for (const button of buttons) {
+                try {
+                    if (!(await button.isDisplayed()) ||
+                        !(await button.isEnabled())) continue;
+
+                    const belongsToDetailsModal = await this.driver.executeScript(
+                        "const m = arguments[0].closest('.modal');" +
+                        "return !!m && !!m.querySelector('#docDetails');",
+                        button
+                    );
+                    if (!belongsToDetailsModal) continue;
+
+                    await this.driver.executeScript(
+                        "arguments[0].scrollIntoView({block:'center'});",
+                        button
+                    );
+                    try {
+                        await button.click();
+                    } catch (_) {
+                        await this.driver.executeScript(
+                            "arguments[0].click();",
+                            button
+                        );
+                    }
+                    closeClicked = true;
+                    break;
+                } catch (_) {
+                    // Try the next supported close control.
+                }
+            }
+            if (closeClicked) break;
+        }
+
+        // Some versions of the portal expose no visible close button.
+        // Escape is scoped to the currently focused modal and is a safe
+        // fallback before considering any broader page interaction.
+        if (!closeClicked) {
+            await this.driver.actions().sendKeys("\u001b").perform();
+        }
+
+        await this.driver.wait(async () => {
+            const currentModal = await findDocumentModal();
+            if (currentModal) return false;
+
+            return await this.driver.executeScript(() => {
+                // Only the Document Details modal matters here; do not
+                // fail cleanup because an unrelated page overlay exists.
+                const detailsModal = Array.from(
+                    document.querySelectorAll(".modal")
+                ).some(modal => {
+                    const style = window.getComputedStyle(modal);
+                    return modal.querySelector("#docDetails") &&
+                        style.display !== "none" &&
+                        style.visibility !== "hidden" &&
+                        modal.getClientRects().length > 0;
+                });
+
+                return !detailsModal;
+            });
+        }, timeout, "Document Details popup did not close.");
+
+        console.log("✓ Ship to Customer Document Details popup is closed.");
+        return true;
+    }
+
+    /**
+     * Verify the Complete action when no Ready to Ship document is selected.
+     * Returns the application's validation message for the test assertion.
+     */
+    async verifyCompleteWithoutSelectingDocument(timeout = 15000) {
+        await this.waitForPage();
+        await this.waitForLoadingToFinish(60000);
+
+        const panel = await this.driver.wait(
+            until.elementLocated(this.readyToShipSection),
+            30000,
+            "Ready to Ship panel was not found."
+        );
+        await this.driver.wait(
+            until.elementIsVisible(panel),
+            15000,
+            "Ready to Ship panel is not visible."
+        );
+
+        // Clear any selection left by a previous test.
+        const checkboxes = await panel.findElements(
+            By.css("input[type='checkbox']")
+        );
+        for (const checkbox of checkboxes) {
+            try {
+                if (await checkbox.isDisplayed() &&
+                    await checkbox.isEnabled() &&
+                    await checkbox.isSelected()) {
+                    await checkbox.click();
+                }
+            } catch (_) {
+                // Ignore rows Angular removed while updating selection.
+            }
+        }
+
+        // Confirm that no document checkbox remains selected.
+        await this.driver.wait(async () => {
+            const currentPanel = await this.driver.findElement(
+                this.readyToShipSection
+            );
+            const currentCheckboxes = await currentPanel.findElements(
+                By.css("input[type='checkbox']")
+            );
+            for (const checkbox of currentCheckboxes) {
+                try {
+                    if (await checkbox.isDisplayed() &&
+                        await checkbox.isSelected()) return false;
+                } catch (_) {
+                    // Stale checkbox; the next poll reads the new DOM.
+                }
+            }
+            return true;
+        }, 10000, "Could not clear selected Ready to Ship documents.");
+
+        // Match the visible Complete control within Ready to Ship only.
+        const completeButtonLocator = By.xpath(
+            "//div[contains(concat(' ',normalize-space(@class),' ')," +
+            "' shipToCustomer-docs ')]" +
+            "//*[self::button or self::a]" +
+            "[contains(translate(normalize-space(.)," +
+            "'ABCDEFGHIJKLMNOPQRSTUVWXYZ','abcdefghijklmnopqrstuvwxyz')," +
+            "'complete')]"
+        );
+
+        const completeButton = await this.driver.wait(
+            async () => {
+                const elements = await this.driver.findElements(
+                    completeButtonLocator
+                );
+                for (const element of elements) {
+                    try {
+                        if (await element.isDisplayed() &&
+                            await element.isEnabled()) return element;
+                    } catch (_) {}
+                }
+                return false;
+            },
+            15000,
+            "Complete button was not found or enabled in Ready to Ship."
+        );
+
+        await this.driver.executeScript(
+            "arguments[0].scrollIntoView({block:'center'});",
+            completeButton
+        );
+        try {
+            await completeButton.click();
+        } catch (_) {
+            // Use native DOM click only as a fallback for intercepted clicks.
+            await this.driver.executeScript(
+                "arguments[0].click();",
+                completeButton
+            );
+        }
+
+        const expectedMessage =
+            "Please select at least one document to complete.";
+
+        const messageLocators = [
+            By.css("#toast-container .toast-message"),
+            By.css(".toast-message"),
+            By.css(".alert"),
+            By.css("[role='alert']")
+        ];
+
+        const message = await this.driver.wait(async () => {
+            // Also support a native JavaScript alert if this portal build
+            // uses window.alert instead of an in-page toast.
+            try {
+                const alert = await this.driver.switchTo().alert();
+                const alertText = (await alert.getText())
+                    .replace(/\\s+/g, " ")
+                    .trim();
+                if (alertText) {
+                    await alert.accept();
+                    return alertText;
+                }
+            } catch (_) {
+                // No native alert is currently open.
+            }
+
+            for (const locator of messageLocators) {
+                const elements = await this.driver.findElements(locator);
+                for (const element of elements) {
+                    try {
+                        if (!(await element.isDisplayed())) continue;
+                        const text = (await element.getText())
+                            .replace(/\s+/g, " ")
+                            .trim();
+                        if (text.toLowerCase().includes(
+                            expectedMessage.toLowerCase()
+                        )) return text;
+                    } catch (_) {
+                        // Toasts can be replaced while polling.
+                    }
+                }
+            }
+            return false;
+        }, timeout, `Expected validation message was not displayed: ${expectedMessage}`);
+
+        return message;
+    }
+
     async waitForReadyToShipSection() {
     const { By, until } = require("selenium-webdriver");
 

@@ -12591,6 +12591,7 @@ console.log("Clicked Print Cover Sheet.");
     }
 );
 
+
 it("TC_SHIP_017 - Verify Print Barcode Label Opens New Tab",
     async function () {
         this.timeout(240000);
@@ -12603,6 +12604,7 @@ it("TC_SHIP_017 - Verify Print Barcode Label Opens New Tab",
         console.log("\n========== TC_SHIP_017 STARTED ==========");
 
         try {
+            // Step 1: Open a Ready to Ship order and click its Doc ID.
             const { selectedOrder } =
                 await openReadyToShipOrderAndReadStatus(false);
 
@@ -12611,31 +12613,25 @@ it("TC_SHIP_017 - Verify Print Barcode Label Opens New Tab",
             console.log("Order ID:", selectedOrder.orderId);
             console.log("Doc ID:", selectedOrder.docId);
 
+            // Step 2: Locate Print Barcode Label.
             const barcodeLocator = By.css(
                 "#docDetails a[ng-click='printBarcode()']"
             );
 
-            const barcodeLink = await driver.wait(
-                until.elementLocated(barcodeLocator),
-                30000,
-                "Print Barcode Label link was not found."
+            // Step 3: Wait until popup loading and spinner finish.
+            console.log(
+                "Waiting for Document Details and barcode action to finish loading..."
             );
 
-            await driver.wait(
-                until.elementIsVisible(barcodeLink),
-                15000,
-                "Print Barcode Label link is not visible."
+            let barcodeLink = await waitForDocumentActionReady(
+                barcodeLocator,
+                "Print Barcode Label"
             );
 
-            await driver.wait(
-                until.elementIsEnabled(barcodeLink),
-                15000,
-                "Print Barcode Label link is not enabled."
-            );
-
+            // Step 4: Capture existing browser tabs.
             const handlesBefore = await driver.getAllWindowHandles();
 
-            // Read existing browser logs before clicking.
+            // Step 5: Capture existing browser console logs.
             let previousBrowserLogs = [];
 
             try {
@@ -12648,16 +12644,25 @@ it("TC_SHIP_017 - Verify Print Barcode Label Opens New Tab",
                 );
             }
 
+            // Step 6: Scroll to the barcode link.
             await driver.executeScript(
                 "arguments[0].scrollIntoView({block:'center'});",
                 barcodeLink
             );
 
+            // Step 7: Recheck readiness after scrolling.
+            // This also fetches a fresh WebElement reference.
+            barcodeLink = await waitForDocumentActionReady(
+                barcodeLocator,
+                "Print Barcode Label"
+            );
+
+            // Step 8: Click only when the link is ready.
             await barcodeLink.click();
 
             console.log("Clicked Print Barcode Label.");
 
-            // Wait for the new tab.
+            // Step 9: Wait for a new browser tab.
             await driver.wait(
                 async () => {
                     const handles = await driver.getAllWindowHandles();
@@ -12681,12 +12686,17 @@ it("TC_SHIP_017 - Verify Print Barcode Label Opens New Tab",
                 "New barcode tab should be opened."
             ).to.exist;
 
+            // Step 10: Switch to the barcode tab.
             await driver.switchTo().window(newTabHandle);
 
             await driver.wait(
                 async () => {
-                    const url = await driver.getCurrentUrl();
-                    return Boolean(url);
+                    try {
+                        const url = await driver.getCurrentUrl();
+                        return Boolean(url) && url !== "about:blank";
+                    } catch (error) {
+                        return false;
+                    }
                 },
                 30000,
                 "Barcode tab did not finish loading."
@@ -12700,7 +12710,7 @@ it("TC_SHIP_017 - Verify Print Barcode Label Opens New Tab",
 
             expect(barcodeUrl).to.be.a("string").and.not.empty;
 
-            // Read browser console logs after barcode action.
+            // Step 11: Read browser console logs after barcode action.
             let newBrowserLogs = [];
 
             try {
@@ -12714,10 +12724,10 @@ it("TC_SHIP_017 - Verify Print Barcode Label Opens New Tab",
             }
 
             const oldLogCount = previousBrowserLogs.length;
-
             const actionLogs = newBrowserLogs.slice(oldLogCount);
-
-            const consoleMessages = actionLogs.map(log => log.message);
+            const consoleMessages = actionLogs.map(
+                log => log.message
+            );
 
             console.log("\n========== BROWSER CONSOLE LOGS ==========");
 
@@ -12727,23 +12737,12 @@ it("TC_SHIP_017 - Verify Print Barcode Label Opens New Tab",
 
             console.log("==========================================");
 
-            // const processDateLog = consoleMessages.find(message =>
-            //     /process\s*date/i.test(message)
-            // );
-
-            // expect(
-            //     processDateLog,
-            //     "Process Date was not found in the browser console logs."
-            // ).to.exist;
-
-            // console.log("Process Date console log:", processDateLog);
-
             console.log(
-                "✓ TC_SHIP_017 PASSED - Barcode tab opened and Process Date console log verified."
+                "✓ TC_SHIP_017 PASSED - Barcode tab opened successfully."
             );
 
         } finally {
-            // Close only the new barcode tab.
+            // Step 12: Close only the newly opened barcode tab.
             if (newTabHandle) {
                 const handles = await driver.getAllWindowHandles();
 
@@ -12755,36 +12754,53 @@ it("TC_SHIP_017 - Verify Print Barcode Label Opens New Tab",
                 }
             }
 
-            // Return to the original Ship to Customer tab.
+            // Step 13: Return to the original browser tab.
             const remainingHandles = await driver.getAllWindowHandles();
 
             if (remainingHandles.includes(originalHandle)) {
                 await driver.switchTo().window(originalHandle);
             }
 
-            // Close the Document Details popup.
+            // Step 14: Close Document Details popup.
             if (popupOpened) {
                 await shipPage.closeDocumentDetailsPopup();
                 console.log("Document Details popup closed.");
             }
 
-            console.log("========== TC_SHIP_017 FINISHED ==========\n");
+            console.log(
+                "========== TC_SHIP_017 FINISHED ==========\n"
+            );
         }
     }
 );
 
-it( "TC_SHIP_018 - Verify View Bill PDF Opens in New Tab",
+
+
+
+it("TC_SHIP_018 - Verify View Bill PDF Opens in New Tab or Downloads",
     async function () {
-        this.timeout(300000);
+        this.timeout(240000);
 
         let popupOpened = false;
         let pdfTabHandle = null;
+
         const originalHandle = await driver.getWindowHandle();
 
-        console.log("\n========== TC_SHIP_016 STARTED ==========");
+        console.log("\n========== TC_SHIP_018 STARTED ==========");
+
+        // Capture PDF files before clicking View Bill.
+        const getPdfFiles = () => {
+            if (!fs.existsSync(DOWNLOAD_DIR)) {
+                fs.mkdirSync(DOWNLOAD_DIR, { recursive: true });
+            }
+
+            return fs.readdirSync(DOWNLOAD_DIR).filter(
+                file => file.toLowerCase().endsWith(".pdf")
+            );
+        };
 
         try {
-            // Open the first matching Ready to Ship order.
+            // STEP 1: Open Ready to Ship order and click Doc ID.
             const { selectedOrder } =
                 await openReadyToShipOrderAndReadStatus(false);
 
@@ -12793,126 +12809,239 @@ it( "TC_SHIP_018 - Verify View Bill PDF Opens in New Tab",
             console.log("Order ID:", selectedOrder.orderId);
             console.log("Doc ID:", selectedOrder.docId);
 
-            // Locate View Bill button.
-            const viewBillLocator = By.css(
-                "#docDetails button[ng-click*='viewBillPDF']"
+            // STEP 2: Locate View Bill button.
+            const viewBillLocator = By.xpath(
+                "//button[contains(@ng-click,'viewBillPDF') " +
+                "and normalize-space()='View Bill']"
             );
 
-            const viewBillButton = await driver.wait(
-                until.elementLocated(viewBillLocator),
-                30000,
-                "View Bill button was not found."
+            // STEP 3: Wait for the button and popup loading to finish.
+            console.log("Waiting for View Bill button...");
+
+            let viewBillButton = await waitForDocumentActionReady(
+                viewBillLocator,
+                "View Bill"
             );
 
-            await driver.wait(
-                until.elementIsVisible(viewBillButton),
-                20000,
-                "View Bill button is not visible."
-            );
-
-            await driver.wait(
-                until.elementIsEnabled(viewBillButton),
-                30000,
-                "View Bill button is not enabled."
-            );
-
-            // Capture existing browser tabs before clicking.
+            // STEP 4: Capture existing tabs and downloaded PDFs.
             const handlesBefore = await driver.getAllWindowHandles();
+            const pdfFilesBefore = new Set(getPdfFiles());
 
+            console.log("Existing browser tabs:", handlesBefore.length);
+            console.log("Existing PDF files:", pdfFilesBefore.size);
+
+            // STEP 5: Scroll to View Bill.
             await driver.executeScript(
                 "arguments[0].scrollIntoView({block:'center'});",
                 viewBillButton
             );
 
-            // Click View Bill once.
+            // STEP 6: Recheck and get a fresh element.
+            viewBillButton = await waitForDocumentActionReady(
+                viewBillLocator,
+                "View Bill"
+            );
+
+            // STEP 7: Click View Bill only once.
+            console.log("Clicking View Bill...");
+
             await viewBillButton.click();
 
-            console.log("Clicked View Bill. Waiting for bill PDF...");
-
-            // Wait until the PDF opens in a new tab.
-            await driver.wait(
-                async () => {
-                    const handles = await driver.getAllWindowHandles();
-
-                    return handles.some(
-                        handle => !handlesBefore.includes(handle)
-                    );
-                },
-                90000,
-                "View Bill did not open a new PDF tab."
+            console.log(
+                "View Bill clicked. Waiting for PDF tab or download..."
             );
 
-            const handlesAfter = await driver.getAllWindowHandles();
-
-            pdfTabHandle = handlesAfter.find(
-                handle => !handlesBefore.includes(handle)
-            );
-
-            expect(
-                pdfTabHandle,
-                "Bill PDF tab should be opened."
-            ).to.exist;
-
-            // Switch to the PDF tab.
-            await driver.switchTo().window(pdfTabHandle);
-
-            await driver.wait(
+            // STEP 8: Detect either a new tab or a completed PDF download.
+            const pdfResult = await driver.wait(
                 async () => {
                     try {
-                        const url = await driver.getCurrentUrl();
+                        // Check for a newly opened browser tab.
+                        const currentHandles =
+                            await driver.getAllWindowHandles();
 
-                        return Boolean(url) &&
-                            url !== "about:blank";
+                        const newHandle = currentHandles.find(
+                            handle => !handlesBefore.includes(handle)
+                        );
+
+                        if (newHandle) {
+                            return {
+                                type: "new-tab",
+                                handle: newHandle
+                            };
+                        }
+
+                        // Check for a newly downloaded PDF.
+                        const currentFiles = getPdfFiles();
+
+                        const newPdfFiles = currentFiles.filter(
+                            file => !pdfFilesBefore.has(file)
+                        );
+
+                        const hasPartialDownload = fs
+                            .readdirSync(DOWNLOAD_DIR)
+                            .some(file =>
+                                file.toLowerCase().endsWith(".crdownload")
+                            );
+
+                        if (
+                            newPdfFiles.length > 0 &&
+                            !hasPartialDownload
+                        ) {
+                            const completedPdf = newPdfFiles.find(file => {
+                                const filePath = path.join(
+                                    DOWNLOAD_DIR,
+                                    file
+                                );
+
+                                try {
+                                    return (
+                                        fs.existsSync(filePath) &&
+                                        fs.statSync(filePath).size > 0
+                                    );
+                                } catch (error) {
+                                    return false;
+                                }
+                            });
+
+                            if (completedPdf) {
+                                return {
+                                    type: "download",
+                                    file: completedPdf
+                                };
+                            }
+                        }
+
+                        return false;
+
                     } catch (error) {
+                        console.log(
+                            "Waiting for PDF result:",
+                            error.message
+                        );
+
                         return false;
                     }
                 },
-                60000,
-                "Bill PDF tab did not finish loading."
+                90000,
+                "View Bill neither opened a new PDF tab nor downloaded a PDF."
             );
 
-            const pdfUrl = await driver.getCurrentUrl();
-            const pdfTitle = await driver.getTitle();
+            // STEP 9: Verify the detected PDF result.
+            if (pdfResult.type === "new-tab") {
+                pdfTabHandle = pdfResult.handle;
 
-            console.log("Bill PDF URL:", pdfUrl);
-            console.log("Bill PDF Title:", pdfTitle);
+                console.log("PDF opened in a new browser tab.");
 
-            expect(pdfUrl).to.be.a("string").and.not.empty;
+                await driver.switchTo().window(pdfTabHandle);
 
-            console.log(
-                "✓ TC_SHIP_016 PASSED - View Bill opened in a new tab."
-            );
+                await driver.wait(
+                    async () => {
+                        try {
+                            const url = await driver.getCurrentUrl();
+
+                            return Boolean(url) &&
+                                url !== "about:blank";
+                        } catch (error) {
+                            return false;
+                        }
+                    },
+                    60000,
+                    "New PDF tab did not finish loading."
+                );
+
+                const pdfUrl = await driver.getCurrentUrl();
+                const pdfTitle = await driver.getTitle();
+
+                console.log("PDF URL:", pdfUrl);
+                console.log("PDF Title:", pdfTitle);
+
+                expect(pdfUrl).to.be.a("string").and.not.empty;
+
+                console.log("✓ PDF opened successfully in a new tab.");
+
+            } else if (pdfResult.type === "download") {
+                const downloadedPdf = pdfResult.file;
+
+                const pdfPath = path.join(
+                    DOWNLOAD_DIR,
+                    downloadedPdf
+                );
+
+                const pdfSize = fs.statSync(pdfPath).size;
+
+                console.log("PDF downloaded successfully.");
+                console.log("Downloaded PDF:", downloadedPdf);
+                console.log("PDF size:", pdfSize, "bytes");
+
+                expect(fs.existsSync(pdfPath)).to.equal(true);
+                expect(pdfSize).to.be.greaterThan(0);
+
+                console.log("✓ Downloaded PDF verified successfully.");
+            }
+
+            console.log("\n========== TC_SHIP_018 RESULT ==========");
+            console.log("Order ID:", selectedOrder.orderId);
+            console.log("Doc ID:", selectedOrder.docId);
+            console.log("PDF result:", pdfResult.type);
+            console.log("✓ TC_SHIP_018 PASSED");
+            console.log("========================================");
 
         } finally {
-            // Close the PDF tab.
-            if (pdfTabHandle) {
-                const handles = await driver.getAllWindowHandles();
+            // STEP 10: Close the PDF tab if a new tab was opened.
+            try {
+                if (pdfTabHandle) {
+                    const handles = await driver.getAllWindowHandles();
 
-                if (handles.includes(pdfTabHandle)) {
-                    await driver.switchTo().window(pdfTabHandle);
-                    await driver.close();
+                    if (handles.includes(pdfTabHandle)) {
+                        await driver.switchTo().window(pdfTabHandle);
+                        await driver.close();
 
-                    console.log("Bill PDF tab closed.");
+                        console.log("PDF tab closed.");
+                    }
+                }
+            } catch (error) {
+                console.log(
+                    "PDF tab cleanup warning:",
+                    error.message
+                );
+            }
+
+            // STEP 11: Return to the original browser tab.
+            try {
+                const remainingHandles =
+                    await driver.getAllWindowHandles();
+
+                if (remainingHandles.includes(originalHandle)) {
+                    await driver.switchTo().window(originalHandle);
+                }
+            } catch (error) {
+                console.log(
+                    "Original tab restoration warning:",
+                    error.message
+                );
+            }
+
+            // STEP 12: Close Document Details popup.
+            if (popupOpened) {
+                try {
+                    await shipPage.closeDocumentDetailsPopup();
+                    console.log("Document Details popup closed.");
+                } catch (error) {
+                    console.log(
+                        "Popup cleanup warning:",
+                        error.message
+                    );
                 }
             }
 
-            // Return to the original Ship to Customer tab.
-            const remainingHandles = await driver.getAllWindowHandles();
-
-            if (remainingHandles.includes(originalHandle)) {
-                await driver.switchTo().window(originalHandle);
-            }
-
-            // Close Document Details popup.
-            if (popupOpened) {
-                await shipPage.closeDocumentDetailsPopup();
-                console.log("Document Details popup closed.");
-            }
-
-            console.log("========== TC_SHIP_016 FINISHED ==========\n");
+            console.log(
+                "========== TC_SHIP_018 FINISHED ==========\n"
+            );
         }
     }
 );
+
+
 
 
 
@@ -13060,6 +13189,1491 @@ it("TC_SHIP_019 - Verify Send Bill Successfully", async function () {
     }
 });
 
+async function openAttachmentsTabAndWait() {
+  // Wait for the Document Details popup to finish loading.
+  await shipPage.waitForLoadingToFinish(90000);
+
+  const attachmentsTabLocator = By.css(
+      "#docDetails a[data-target='#attachments'], " +
+      "#docDetails a[href='#attachments']"
+  );
+
+  const attachmentsTab = await driver.wait(
+      until.elementLocated(attachmentsTabLocator),
+      30000,
+      "Attachments tab was not found."
+  );
+
+  await driver.wait(
+      until.elementIsVisible(attachmentsTab),
+      20000,
+      "Attachments tab is not visible."
+  );
+
+  await attachmentsTab.click();
+
+  console.log("Clicked Attachments tab.");
+
+  // Wait until the Attachments panel becomes active and visible.
+  await driver.wait(
+      async () => {
+          try {
+              const panel = await driver.findElement(
+                  By.css("#attachments")
+              );
+
+              const isDisplayed = await panel.isDisplayed();
+              const className = await panel.getAttribute("class");
+
+              return (
+                  isDisplayed &&
+                  className.includes("active")
+              );
+          } catch (error) {
+              return false;
+          }
+      },
+      30000,
+      "Attachments tab did not become active."
+  );
+
+  // Wait for the four section headings to render.
+  await driver.wait(
+      async () => {
+          try {
+              const text = await driver.findElement(
+                  By.css("#attachments")
+              ).getText();
+
+              return (
+                  text.includes("Document Uploads") &&
+                  text.includes("Return Shipping Label") &&
+                  text.includes("Conversation Tab") &&
+                  text.includes("Document Scans")
+              );
+          } catch (error) {
+              return false;
+          }
+      },
+      60000,
+      "Attachments sections did not finish loading."
+  );
+
+  console.log("Attachments tab loaded successfully.");
+}
+
+
+
+// Reads filenames and download controls from one Attachments section.
+async function getAttachmentSectionDetails(sectionName) {
+
+  // Match the actual heading only, not a parent div containing
+  // the heading and other section content.
+  const headingLocator = By.xpath(
+      `//div[@id='attachments']//div[` +
+      `normalize-space(translate(., ':', ''))='${sectionName}'` +
+      `]`
+  );
+
+  const table = await driver.wait(
+      async () => {
+          try {
+              const headings = await driver.findElements(
+                  headingLocator
+              );
+
+              for (const heading of headings) {
+
+                  if (!(await heading.isDisplayed())) {
+                      continue;
+                  }
+
+                  // In the displayed DOM, the section table follows
+                  // its heading as a sibling element.
+                  let tables = await heading.findElements(
+                      By.xpath("./following-sibling::table[1]")
+                  );
+
+                  // Fallback for layouts where the table is nested
+                  // differently.
+                  if (tables.length === 0) {
+                      tables = await heading.findElements(
+                          By.xpath("./following::table[1]")
+                      );
+                  }
+
+                  for (const candidate of tables) {
+                      if (await candidate.isDisplayed()) {
+                          return candidate;
+                      }
+                  }
+              }
+
+              return false;
+
+          } catch (error) {
+              return false;
+          }
+      },
+      30000,
+      `${sectionName} table was not found.`
+  );
+
+  const rows = await table.findElements(
+      By.css("tbody tr")
+  );
+
+  const details = [];
+
+  for (const row of rows) {
+
+      const rowText = (await row.getText())
+          .replace(/\s+/g, " ")
+          .trim();
+
+      if (!rowText) {
+          continue;
+      }
+
+      if (/no attachments found|no shipping label found/i.test(rowText)) {
+          details.push({
+              noAttachments: true,
+              rowText
+          });
+
+          continue;
+      }
+
+      const cells = await row.findElements(
+          By.css("td")
+      );
+
+      if (cells.length === 0) {
+          continue;
+      }
+
+      const fileName = (
+          await cells[0].getText()
+      ).replace(/\s+/g, " ").trim();
+
+      if (!fileName) {
+          continue;
+      }
+
+      // The application uses an <i class="fa fa-download">
+      // element with Angular ng-click handlers.
+      const downloadControls = await row.findElements(
+          By.css(
+              "a[ng-click*='download'], " +
+              "i.fa-download, " +
+              "button[ng-click*='download'], " +
+              "[title='Download']"
+          )
+      );
+
+      let downloadVisible = false;
+
+      for (const control of downloadControls) {
+          try {
+              if (await control.isDisplayed()) {
+                  downloadVisible = true;
+                  break;
+              }
+          } catch (error) {
+              // Ignore elements refreshed by Angular.
+          }
+      }
+
+      details.push({
+          noAttachments: false,
+          fileName,
+          downloadVisible,
+          rowText
+      });
+  }
+
+  console.log(
+      `✓ ${sectionName}: ${details.length} row(s) found.`
+  );
+
+  return details;
+}
+
+
+it( "TC_SHIP_020 - Verify Four Sections in Attachments Tab",
+  async function () {
+      this.timeout(300000);
+
+      let popupOpened = false;
+
+      console.log(
+          "\n========== TC_SHIP_020 STARTED =========="
+      );
+
+      try {
+          // Step 1: Search customer and open a Ready to Ship order.
+          const { selectedOrder } =
+              await openReadyToShipOrderAndReadStatus(false);
+
+          popupOpened = true;
+
+          console.log("Order ID:", selectedOrder.orderId);
+          console.log("Doc ID:", selectedOrder.docId);
+
+          // Step 2: Open Attachments tab.
+          await openAttachmentsTabAndWait();
+
+          // Step 3: Verify all four section headings.
+          const attachmentsPanel = await driver.findElement(
+              By.css("#attachments")
+          );
+
+          const panelText = (
+              await attachmentsPanel.getText()
+          ).replace(/\s+/g, " ");
+
+          const requiredSections = [
+              "Document Uploads",
+              "Return Shipping Label",
+              "Conversation Tab",
+              "Document Scans"
+          ];
+
+          for (const section of requiredSections) {
+              expect(
+                  panelText,
+                  `${section} section should be displayed.`
+              ).to.include(section);
+
+              console.log(`✓ ${section} section is displayed.`);
+          }
+
+          console.log(
+              "✓ TC_SHIP_020 PASSED - All four Attachments sections verified."
+          );
+
+      } catch (error) {
+          console.error(
+              "TC_SHIP_020 FAILED:",
+              error.message
+          );
+
+          throw error;
+
+      } finally {
+          // Step 4: Close Document Details popup.
+          if (popupOpened) {
+              await shipPage.closeDocumentDetailsPopup();
+
+              console.log(
+                  "Document Details popup closed."
+              );
+          }
+
+          console.log(
+              "========== TC_SHIP_020 FINISHED ==========\n"
+          );
+      }
+  }
+);
+
+
+it("TC_SHIP_021 - Verify Attachment Filenames and Download Buttons",
+  async function () {
+      this.timeout(300000);
+
+      let popupOpened = false;
+
+      console.log(
+          "\n========== TC_SHIP_021 STARTED =========="
+      );
+
+      try {
+          // Step 1: Open a Ready to Ship order.
+          const { selectedOrder } =
+              await openReadyToShipOrderAndReadStatus(false);
+
+          popupOpened = true;
+
+          console.log("Order ID:", selectedOrder.orderId);
+          console.log("Doc ID:", selectedOrder.docId);
+
+          // Step 2: Open Attachments tab.
+          await openAttachmentsTabAndWait();
+
+          // Step 3: Wait for the actual Attachments panel.
+          await driver.wait(
+              async () => {
+                  try {
+                      const panel = await driver.findElement(
+                          By.css("#attachments")
+                      );
+
+                      return await panel.isDisplayed();
+                  } catch (error) {
+                      return false;
+                  }
+              },
+              30000,
+              "Attachments panel was not displayed."
+          );
+
+          // Step 4: Read all attachment tables directly from the DOM.
+          const attachmentReport = await driver.executeScript(() => {
+
+              const panel = document.querySelector("#attachments");
+
+              if (!panel) {
+                  return {
+                      panelFound: false,
+                      tables: []
+                  };
+              }
+
+              const sectionNames = [
+                  "Document Uploads",
+                  "Return Shipping Label",
+                  "Conversation Tab",
+                  "Document Scans"
+              ];
+
+              const allTables = Array.from(
+                  panel.querySelectorAll("table")
+              );
+
+              const results = [];
+
+              allTables.forEach((table, tableIndex) => {
+
+                  const sectionName =
+                      sectionNames[tableIndex] ||
+                      `Additional Attachment Table ${tableIndex + 1}`;
+
+                  const rows = Array.from(
+                      table.querySelectorAll("tbody tr")
+                  );
+
+                  const files = [];
+
+                  rows.forEach(row => {
+
+                      const cells = Array.from(
+                          row.querySelectorAll("td")
+                      );
+
+                      if (cells.length === 0) {
+                          return;
+                      }
+
+                      const rowText = (
+                          row.innerText || row.textContent || ""
+                      ).replace(/\s+/g, " ").trim();
+
+                      if (!rowText) {
+                          return;
+                      }
+
+                      if (
+                          /no attachments found|no shipping label found/i
+                              .test(rowText)
+                      ) {
+                          files.push({
+                              noAttachments: true,
+                              fileName: null,
+                              downloadAvailable: false,
+                              message: rowText
+                          });
+
+                          return;
+                      }
+
+                      const fileName = (
+                          cells[0].innerText ||
+                          cells[0].textContent ||
+                          ""
+                      ).replace(/\s+/g, " ").trim();
+
+                      if (!fileName) {
+                          return;
+                      }
+
+                      const downloadElement = row.querySelector(
+                          "i.fa-download, " +
+                          "a[ng-click*='download'], " +
+                          "button[ng-click*='download'], " +
+                          "[title='Download']"
+                      );
+
+                      const downloadAvailable = Boolean(
+                          downloadElement &&
+                          downloadElement.getClientRects().length > 0 &&
+                          getComputedStyle(downloadElement).display !== "none" &&
+                          getComputedStyle(downloadElement).visibility !== "hidden"
+                      );
+
+                      files.push({
+                          noAttachments: false,
+                          fileName,
+                          downloadAvailable,
+                          message: rowText
+                      });
+                  });
+
+                  results.push({
+                      sectionName,
+                      tableFound: true,
+                      totalRows: files.length,
+                      files
+                  });
+              });
+
+              return {
+                  panelFound: true,
+                  totalTables: allTables.length,
+                  tables: results
+              };
+          });
+
+          // Step 5: Print complete report.
+          console.log("\n========== ATTACHMENT REPORT ==========");
+
+          if (!attachmentReport.panelFound) {
+              throw new Error(
+                  "Attachments panel #attachments was not found."
+              );
+          }
+
+          console.log(
+              "Total attachment tables:",
+              attachmentReport.totalTables
+          );
+
+          for (const section of attachmentReport.tables) {
+
+              console.log("\n------------------------------------");
+              console.log("SECTION:", section.sectionName);
+              console.log("Total rows:", section.totalRows);
+              console.log("------------------------------------");
+
+              if (section.files.length === 0) {
+                  console.log(
+                      "No file rows found in this section."
+                  );
+                  continue;
+              }
+
+              section.files.forEach((file, index) => {
+
+                  console.log(`File ${index + 1}:`);
+
+                  if (file.noAttachments) {
+                      console.log(
+                          "  Status:",
+                          file.message
+                      );
+
+                      console.log(
+                          "  Download button: Not applicable"
+                      );
+
+                      return;
+                  }
+
+                  console.log(
+                      "  Filename:",
+                      file.fileName
+                  );
+
+                  console.log(
+                      "  Download button:",
+                      file.downloadAvailable
+                          ? "AVAILABLE"
+                          : "NOT AVAILABLE"
+                  );
+              });
+          }
+
+          console.log("\n========== ATTACHMENT REPORT END ==========");
+
+          // Step 6: Basic structural assertion.
+          expect(
+              attachmentReport.totalTables,
+              "Attachments panel should contain attachment tables."
+          ).to.be.greaterThan(0);
+
+          console.log(
+              "\n✓ TC_SHIP_021 PASSED - Attachment tables inspected."
+          );
+
+      } catch (error) {
+
+          console.error(
+              "\nTC_SHIP_021 FAILED:",
+              error.message
+          );
+
+          throw error;
+
+      } finally {
+
+          if (popupOpened) {
+              try {
+                  await shipPage.closeDocumentDetailsPopup();
+
+                  console.log(
+                      "Document Details popup closed."
+                  );
+              } catch (closeError) {
+                  console.warn(
+                      "Popup cleanup warning:",
+                      closeError.message
+                  );
+              }
+          }
+
+          console.log(
+              "========== TC_SHIP_021 FINISHED ==========\n"
+          );
+      }
+  }
+);
+
+it("TC_SHIP_022 - Verify and Download Files from All Four Attachment Sections",
+  async function () {
+      this.timeout(600000);
+
+      let popupOpened = false;
+
+      console.log(
+          "\n========== TC_SHIP_022 STARTED =========="
+      );
+
+      const requiredSections = [
+          "Document Uploads",
+          "Return Shipping Label",
+          "Conversation Tab",
+          "Document Scans"
+      ];
+
+      // Take a snapshot of downloaded files before clicking.
+      function getDownloadSnapshot(downloadDir) {
+          const snapshot = {};
+
+          if (!fs.existsSync(downloadDir)) {
+              fs.mkdirSync(downloadDir, { recursive: true });
+          }
+
+          for (const file of fs.readdirSync(downloadDir)) {
+              const fullPath = path.join(downloadDir, file);
+
+              try {
+                  const stats = fs.statSync(fullPath);
+
+                  if (stats.isFile()) {
+                      snapshot[file] = {
+                          size: stats.size,
+                          mtimeMs: stats.mtimeMs
+                      };
+                  }
+              } catch (error) {
+                  // Ignore files currently being written.
+              }
+          }
+
+          return snapshot;
+      }
+
+      // Wait until a new or updated file is completely downloaded.
+      async function waitForDownloadedFile(
+          downloadDir,
+          beforeSnapshot,
+          timeout = 60000
+      ) {
+          const startTime = Date.now();
+          const stableSizes = new Map();
+
+          while (Date.now() - startTime < timeout) {
+              const files = fs.readdirSync(downloadDir);
+
+              const downloading = files.some(file =>
+                  /\.(crdownload|tmp|part)$/i.test(file)
+              );
+
+              if (!downloading) {
+                  for (const file of files) {
+                      const fullPath = path.join(
+                          downloadDir,
+                          file
+                      );
+
+                      try {
+                          const stats = fs.statSync(fullPath);
+
+                          if (!stats.isFile() || stats.size <= 0) {
+                              continue;
+                          }
+
+                          const previous = beforeSnapshot[file];
+
+                          const isNewOrUpdated =
+                              !previous ||
+                              previous.size !== stats.size ||
+                              stats.mtimeMs > previous.mtimeMs;
+
+                          if (!isNewOrUpdated) {
+                              continue;
+                          }
+
+                          const previousSize =
+                              stableSizes.get(file);
+
+                          if (previousSize === stats.size) {
+                              console.log(
+                                  "Downloaded file:",
+                                  file
+                              );
+
+                              console.log(
+                                  "File size:",
+                                  stats.size,
+                                  "bytes"
+                              );
+
+                              return file;
+                          }
+
+                          stableSizes.set(file, stats.size);
+
+                      } catch (error) {
+                          // File may still be writing.
+                      }
+                  }
+              }
+
+              await new Promise(resolve =>
+                  setTimeout(resolve, 1000)
+              );
+          }
+
+          throw new Error(
+              "No completed or updated download was detected."
+          );
+      }
+
+      try {
+          // STEP 1: Open Ready to Ship order.
+          console.log(
+              "STEP 1: Searching customer and opening Ready to Ship order..."
+          );
+
+          const { selectedOrder } =
+              await openReadyToShipOrderAndReadStatus(false);
+
+          popupOpened = true;
+
+          console.log(
+              "Selected Order ID:",
+              selectedOrder.orderId
+          );
+
+          console.log(
+              "Selected Doc ID:",
+              selectedOrder.docId
+          );
+
+          // STEP 2: Wait for popup loading and open Attachments.
+          console.log(
+              "STEP 2: Waiting for Document Details popup..."
+          );
+
+          await shipPage.waitForLoadingToFinish(90000);
+
+          await openAttachmentsTabAndWait();
+
+          const attachmentsPanel = await driver.wait(
+              until.elementLocated(
+                  By.css("#attachments")
+              ),
+              30000,
+              "Attachments panel was not found."
+          );
+
+          await driver.wait(
+              until.elementIsVisible(attachmentsPanel),
+              20000,
+              "Attachments panel is not visible."
+          );
+
+          console.log(
+              "STEP 3: Attachments tab opened successfully."
+          );
+
+          // STEP 3: Inspect all four sections.
+          let totalFiles = 0;
+          let totalDownloadButtons = 0;
+          let totalSuccessfulDownloads = 0;
+
+          for (const sectionName of requiredSections) {
+              console.log("\n------------------------------------");
+              console.log("SECTION:", sectionName);
+              console.log("------------------------------------");
+
+              // Find the section's visible heading and its
+              // nearest custom-scroll container.
+              const sectionContainer = await driver.wait(
+                  async () => {
+                      try {
+                          const containers =
+                              await driver.findElements(
+                                  By.css(
+                                      "#attachments .custom-scroll"
+                                  )
+                              );
+
+                          for (const container of containers) {
+                              if (!(await container.isDisplayed())) {
+                                  continue;
+                              }
+
+                              const text = (
+                                  await container.getText()
+                              ).replace(/\s+/g, " ").trim();
+
+                              if (
+                                  text.includes(sectionName)
+                              ) {
+                                  return container;
+                              }
+                          }
+
+                          return false;
+
+                      } catch (error) {
+                          return false;
+                      }
+                  },
+                  30000,
+                  `${sectionName} section was not found.`
+              );
+
+              const tables = await sectionContainer.findElements(
+                  By.css("table")
+              );
+
+              if (tables.length === 0) {
+                  console.log(
+                      `${sectionName}: No table found.`
+                  );
+                  continue;
+              }
+
+              const rows = await tables[0].findElements(
+                  By.css("tbody tr")
+              );
+
+              let sectionFiles = 0;
+              let sectionDownloads = 0;
+
+              for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+                  // Re-find rows after Angular updates.
+                  const currentRows =
+                      await tables[0].findElements(
+                          By.css("tbody tr")
+                      );
+
+                  if (!currentRows[rowIndex]) {
+                      continue;
+                  }
+
+                  const row = currentRows[rowIndex];
+
+                  if (!(await row.isDisplayed())) {
+                      continue;
+                  }
+
+                  const rowText = (
+                      await row.getText()
+                  ).replace(/\s+/g, " ").trim();
+
+                  if (
+                      /no attachments found|no shipping label found/i.test(
+                          rowText
+                      )
+                  ) {
+                      console.log(
+                          `${sectionName}: ${rowText}`
+                      );
+                      continue;
+                  }
+
+                  const cells = await row.findElements(
+                      By.css("td")
+                  );
+
+                  if (cells.length === 0) {
+                      continue;
+                  }
+
+                  const fileName = (
+                      await cells[0].getText()
+                  ).replace(/\s+/g, " ").trim();
+
+                  if (!fileName) {
+                      continue;
+                  }
+
+                  sectionFiles++;
+                  totalFiles++;
+
+                  console.log(
+                      `File ${sectionFiles}: ${fileName}`
+                  );
+
+                  // Actual application download controls:
+                  // <i class="fa fa-download"
+                  //    ng-click="downloadDocument(...)">
+                  // or downloadReturnShippingLabel(...).
+                  const downloadLocator = By.css(
+                      "i.fa-download, " +
+                      "[ng-click*='downloadDocument'], " +
+                      "[ng-click*='downloadReturnShippingLabel']"
+                  );
+
+                  const downloadControls =
+                      await row.findElements(downloadLocator);
+
+                  let downloadControl = null;
+
+                  for (const control of downloadControls) {
+                      try {
+                          if (
+                              await control.isDisplayed() &&
+                              await control.isEnabled()
+                          ) {
+                              downloadControl = control;
+                              break;
+                          }
+                      } catch (error) {
+                          // Ignore stale Angular elements.
+                      }
+                  }
+
+                  if (!downloadControl) {
+                      console.log(
+                          `Download button: NOT AVAILABLE for ${fileName}`
+                      );
+
+                      continue;
+                  }
+
+                  sectionDownloads++;
+                  totalDownloadButtons++;
+
+                  console.log(
+                      `Download button: AVAILABLE for ${fileName}`
+                  );
+
+                  // STEP 4: Click download and verify the file.
+                  const downloadDir = getDownloadDir();
+
+                  const beforeSnapshot =
+                      getDownloadSnapshot(downloadDir);
+
+                  await driver.executeScript(
+                      "arguments[0].scrollIntoView({block:'center'});",
+                      downloadControl
+                  );
+
+                  // Re-find the row and icon before clicking.
+                  const freshRows =
+                      await tables[0].findElements(
+                          By.css("tbody tr")
+                      );
+
+                  const freshRow = freshRows[rowIndex];
+
+                  const freshControls =
+                      await freshRow.findElements(
+                          downloadLocator
+                      );
+
+                  let freshDownloadControl = null;
+
+                  for (const control of freshControls) {
+                      try {
+                          if (
+                              await control.isDisplayed() &&
+                              await control.isEnabled()
+                          ) {
+                              freshDownloadControl = control;
+                              break;
+                          }
+                      } catch (error) {
+                          // Ignore stale elements.
+                      }
+                  }
+
+                  if (!freshDownloadControl) {
+                      throw new Error(
+                          `Download control disappeared for ${fileName}.`
+                      );
+                  }
+
+                  console.log(
+                      `Clicking download for: ${fileName}`
+                  );
+
+                  await freshDownloadControl.click();
+
+                  const downloadedFile =
+                      await waitForDownloadedFile(
+                          downloadDir,
+                          beforeSnapshot,
+                          60000
+                      );
+
+                  const downloadedPath = path.join(
+                      downloadDir,
+                      downloadedFile
+                  );
+
+                  expect(
+                      fs.existsSync(downloadedPath),
+                      `Downloaded file should exist: ${downloadedFile}`
+                  ).to.equal(true);
+
+                  const downloadedSize =
+                      fs.statSync(downloadedPath).size;
+
+                  expect(
+                      downloadedSize,
+                      `Downloaded file should not be empty: ${downloadedFile}`
+                  ).to.be.greaterThan(0);
+
+                  totalSuccessfulDownloads++;
+
+                  console.log(
+                      `DOWNLOAD PASSED: ${downloadedFile}`
+                  );
+              }
+
+              console.log(
+                  `\n${sectionName} Summary:`
+              );
+
+              console.log(
+                  "Files found:",
+                  sectionFiles
+              );
+
+              console.log(
+                  "Download buttons available:",
+                  sectionDownloads
+              );
+          }
+
+          // STEP 5: Print final report.
+          console.log("\n========== TC_SHIP_022 SUMMARY ==========");
+
+          console.log(
+              "Order ID:",
+              selectedOrder.orderId
+          );
+
+          console.log(
+              "Doc ID:",
+              selectedOrder.docId
+          );
+
+          console.log(
+              "Sections checked:",
+              requiredSections.length
+          );
+
+          console.log(
+              "Total files found:",
+              totalFiles
+          );
+
+          console.log(
+              "Total download buttons available:",
+              totalDownloadButtons
+          );
+
+          console.log(
+              "Total successful downloads:",
+              totalSuccessfulDownloads
+          );
+
+          expect(
+              totalFiles,
+              "At least one attachment file should be available across the four sections."
+          ).to.be.greaterThan(0);
+
+          expect(
+              totalDownloadButtons,
+              "At least one download button should be available."
+          ).to.be.greaterThan(0);
+
+          expect(
+              totalSuccessfulDownloads,
+              "At least one attachment should download successfully."
+          ).to.be.greaterThan(0);
+
+          console.log(
+              "✓ TC_SHIP_022 PASSED"
+          );
+
+      } catch (error) {
+          console.error(
+              "TC_SHIP_022 FAILED:",
+              error.message
+          );
+
+          throw error;
+
+      } finally {
+          // STEP 6: Always close Document Details popup.
+          if (popupOpened) {
+              try {
+                  await shipPage.closeDocumentDetailsPopup();
+
+                  console.log(
+                      "Document Details popup closed successfully."
+                  );
+
+              } catch (error) {
+                  console.log(
+                      "Popup cleanup warning:",
+                      error.message
+                  );
+              }
+          }
+
+          console.log(
+              "========== TC_SHIP_022 FINISHED ==========\n"
+          );
+      }
+  }
+);
+
+it("TC_SHIP_023 - Verify Upload Document Scan and Display Uploaded File",
+    async function () {
+        this.timeout(300000);
+
+        let popupOpened = false;
+
+        const customerName = "JUDHISTIRBEHERA";
+
+        // Upload file from the project assets folder.
+        const uploadFilePath = path.resolve(
+            process.cwd(),
+            "assets",
+            "sample.pdf"
+        );
+
+        const uploadedFileName = path.basename(uploadFilePath);
+
+        console.log(
+            "\n========== TC_SHIP_023 STARTED =========="
+        );
+
+        try {
+            // STEP 1: Verify the upload file exists.
+            console.log("\nSTEP 1: Checking upload file...");
+
+            expect(
+                fs.existsSync(uploadFilePath),
+                `Upload file not found: ${uploadFilePath}`
+            ).to.equal(true);
+
+            console.log("Upload file:", uploadFilePath);
+
+            // STEP 2: Search customer and open Ready to Ship order.
+            console.log(
+                `\nSTEP 2: Searching customer ${customerName}...`
+            );
+
+            const { selectedOrder } =
+                await openReadyToShipOrderAndReadStatus(false);
+
+            popupOpened = true;
+
+            console.log("Ready to Ship order found.");
+            console.log("Order ID:", selectedOrder.orderId);
+            console.log("Doc ID:", selectedOrder.docId);
+
+            // STEP 3: Wait for Document Details popup loading.
+            console.log(
+                "\nSTEP 3: Waiting for Document Details popup..."
+            );
+
+            await shipPage.waitForLoadingToFinish(90000);
+
+            const documentDetails = await driver.wait(
+                until.elementLocated(
+                    By.css("#docDetails")
+                ),
+                30000,
+                "Document Details popup was not found."
+            );
+
+            await driver.wait(
+                until.elementIsVisible(documentDetails),
+                20000,
+                "Document Details popup is not visible."
+            );
+
+            console.log(
+                "Document Details popup loaded successfully."
+            );
+
+            // STEP 4: Open Attachments tab.
+            console.log("\nSTEP 4: Opening Attachments tab...");
+
+            await openAttachmentsTabAndWait();
+
+            const attachmentsPanel = await driver.wait(
+                until.elementLocated(
+                    By.css("#attachments")
+                ),
+                30000,
+                "Attachments panel was not found."
+            );
+
+            await driver.wait(
+                until.elementIsVisible(attachmentsPanel),
+                20000
+            );
+
+            // Verify all four sections.
+            const requiredSections = [
+                "Document Uploads",
+                "Return Shipping Label",
+                "Conversation Tab",
+                "Document Scans"
+            ];
+
+            const attachmentText = (
+                await attachmentsPanel.getText()
+            ).replace(/\s+/g, " ");
+
+            for (const section of requiredSections) {
+                expect(
+                    attachmentText,
+                    `${section} section should be displayed.`
+                ).to.include(section);
+
+                console.log(`✓ ${section} section displayed.`);
+            }
+
+            // STEP 5: Click Upload Files under Document Scans.
+            console.log(
+                "\nSTEP 5: Opening Document Scans upload popup..."
+            );
+
+            const uploadFilesButtonLocator = By.xpath(
+                "//div[@id='attachments']" +
+                "//button[contains(@ng-click,'openDocumentScanUploadPopup')]"
+            );
+
+            const uploadFilesButton = await driver.wait(
+                until.elementLocated(uploadFilesButtonLocator),
+                20000,
+                "Document Scans Upload Files button was not found."
+            );
+
+            await driver.wait(
+                until.elementIsVisible(uploadFilesButton),
+                15000
+            );
+
+            await driver.executeScript(
+                "arguments[0].scrollIntoView({block:'center'});",
+                uploadFilesButton
+            );
+
+            await uploadFilesButton.click();
+
+            console.log("Clicked Upload Files.");
+
+            // STEP 6: Wait for Upload Document Scans popup.
+            const uploadModalLocator = By.css(
+                "div.modal.in"
+            );
+
+            await driver.wait(
+                async () => {
+                    try {
+                        const modals = await driver.findElements(
+                            uploadModalLocator
+                        );
+
+                        for (const modal of modals) {
+                            if (
+                                await modal.isDisplayed() &&
+                                (await modal.getText()).includes(
+                                    "UPLOAD DOCUMENT SCANS"
+                                )
+                            ) {
+                                return true;
+                            }
+                        }
+
+                        return false;
+                    } catch (error) {
+                        return false;
+                    }
+                },
+                20000,
+                "Upload Document Scans popup did not open."
+            );
+
+            console.log(
+                "Upload Document Scans popup opened."
+            );
+
+            // STEP 7: Select the file.
+            console.log(
+                "\nSTEP 7: Selecting upload file..."
+            );
+
+            const fileInputLocator = By.css(
+                "input#documentScanFiles[type='file']"
+            );
+
+            const fileInput = await driver.wait(
+                until.elementLocated(fileInputLocator),
+                20000,
+                "Document scan file input was not found."
+            );
+
+            await fileInput.sendKeys(uploadFilePath);
+
+            console.log(
+                "Selected file:",
+                uploadedFileName
+            );
+
+            // Verify that a file has been selected.
+            await driver.wait(
+                async () => {
+                    try {
+                        const modal = await driver.findElement(
+                            uploadModalLocator
+                        );
+
+                        const modalText = (
+                            await modal.getText()
+                        ).replace(/\s+/g, " ");
+
+                        return (
+                            modalText.includes(uploadedFileName) ||
+                            modalText.includes("1 file")
+                        );
+                    } catch (error) {
+                        return false;
+                    }
+                },
+                15000,
+                "Selected file was not displayed in upload popup."
+            ).catch(async () => {
+                // Some browsers display only the input value.
+                const value = await fileInput.getAttribute("value");
+
+                if (!value || !value.includes("sample.pdf")) {
+                    throw new Error(
+                        "File selection could not be verified."
+                    );
+                }
+            });
+
+            // STEP 8: Click Upload.
+            console.log("\nSTEP 8: Clicking Upload...");
+
+            const uploadButtonLocator = By.xpath(
+                "//button[" +
+                "contains(@ng-click,'uploadDocumentScans') " +
+                "and normalize-space()='Upload'" +
+                "]"
+            );
+
+            const uploadButton = await driver.wait(
+                until.elementLocated(uploadButtonLocator),
+                20000,
+                "Upload button was not found."
+            );
+
+            await driver.wait(
+                until.elementIsVisible(uploadButton),
+                15000
+            );
+
+            await driver.wait(
+                until.elementIsEnabled(uploadButton),
+                15000,
+                "Upload button is still disabled."
+            );
+
+            await uploadButton.click();
+
+            console.log("Upload button clicked.");
+
+            // STEP 9: Wait for upload popup to close.
+            await driver.wait(
+                async () => {
+                    try {
+                        const modals = await driver.findElements(
+                            uploadModalLocator
+                        );
+
+                        for (const modal of modals) {
+                            if (
+                                await modal.isDisplayed() &&
+                                (await modal.getText()).includes(
+                                    "UPLOAD DOCUMENT SCANS"
+                                )
+                            ) {
+                                return false;
+                            }
+                        }
+
+                        return true;
+                    } catch (error) {
+                        return true;
+                    }
+                },
+                60000,
+                "Upload popup did not close after uploading."
+            );
+
+            console.log(
+                "Upload popup closed successfully."
+            );
+
+           
+// STEP 10: Verify uploaded file in the actual Document Scans table.
+console.log(
+  "\nSTEP 10: Verifying uploaded file in Document Scans..."
+);
+
+// This selector targets only rows generated from doc.documentScans.
+// It avoids accidentally reading Document Uploads or Return Shipping Label.
+const documentScanRowsLocator = By.css(
+  "#attachments table.process-table tbody tr[ng-repeat*='attachment in doc.documentScans']"
+);
+
+let displayedFileNames = [];
+
+await driver.wait(
+  async () => {
+      try {
+          const rows = await driver.findElements(
+              documentScanRowsLocator
+          );
+
+          displayedFileNames = [];
+
+          for (const row of rows) {
+              if (!(await row.isDisplayed())) {
+                  continue;
+              }
+
+              // Filename is in the third column:
+              // checkbox | Sl.No. | File Name
+              const fileNameElements = await row.findElements(
+                  By.css("td:nth-child(3) a")
+              );
+
+              let fileName = "";
+
+              if (fileNameElements.length > 0) {
+                  fileName = await fileNameElements[0].getText();
+              } else {
+                  const cells = await row.findElements(
+                      By.css("td")
+                  );
+
+                  if (cells.length >= 3) {
+                      fileName = await cells[2].getText();
+                  }
+              }
+
+              fileName = fileName
+                  .replace(/\s+/g, " ")
+                  .trim();
+
+              if (fileName) {
+                  displayedFileNames.push(fileName);
+              }
+          }
+
+          console.log(
+              "Document Scans filenames:",
+              displayedFileNames
+          );
+
+          return displayedFileNames.some(
+              name =>
+                  name.toLowerCase() ===
+                  uploadedFileName.toLowerCase()
+          );
+
+      } catch (error) {
+          console.log(
+              "Waiting for Document Scans table:",
+              error.message
+          );
+
+          return false;
+      }
+  },
+  60000,
+  `Uploaded file ${uploadedFileName} was not displayed in Document Scans.`
+);
+
+// Final verification.
+const uploadedFileFound = displayedFileNames.some(
+  name =>
+      name.toLowerCase() === uploadedFileName.toLowerCase()
+);
+
+expect(
+  uploadedFileFound,
+  `Uploaded file ${uploadedFileName} should appear in Document Scans. Found: ${displayedFileNames.join(", ")}`
+).to.equal(true);
+
+console.log(
+  `✓ Uploaded file ${uploadedFileName} is displayed in Document Scans.`
+);
+
+        } finally {
+            // STEP 11: Always close Document Details popup.
+            if (popupOpened) {
+                try {
+                    await shipPage.closeDocumentDetailsPopup();
+
+                    console.log(
+                        "Document Details popup closed successfully."
+                    );
+
+                } catch (closeError) {
+                    console.warn(
+                        "Popup cleanup warning:",
+                        closeError.message
+                    );
+                }
+            }
+
+            console.log(
+                "========== TC_SHIP_023 FINISHED ==========\n"
+            );
+        }
+    }
+);
+
+
+
     });
 
     // ================Global Search Test========================
@@ -13081,6 +14695,7 @@ it("TC_SHIP_019 - Verify Send Bill Successfully", async function () {
   const LoginPage = require("../../pages/Login");
   const NewPage = require("../../pages/NewPage");
   const GlobalSearchPage = require("../../pages/GlobalSearchPage");
+  const ShipToCustomerDetail = require("../../pages/ShipToCustomerDetail");
   const TestReporter = require("../../utils/testReporter");
 
   // --------------------------------------------------
@@ -13159,6 +14774,7 @@ it("TC_SHIP_019 - Verify Send Bill Successfully", async function () {
     let loginPage;
     let newPage;
     let globalSearchPage;
+    let shipPage;
     let activeReporter = null;
 
     async function runGlobalSearchScenarios({
@@ -13348,10 +14964,27 @@ it("TC_SHIP_019 - Verify Send Bill Successfully", async function () {
       loginPage = new LoginPage(driver);
       newPage = new NewPage(driver);
       globalSearchPage = new GlobalSearchPage(driver);
+      shipPage = new ShipToCustomerDetail(driver);
 
       TestReporter.instrumentPageObject(globalSearchPage, () => activeReporter);
 
       console.log("Reusing the existing authenticated browser session.");
+
+      // A Ship to Customer Document Details modal can remain open after
+      // the preceding suite. It overlays the navigation bar and intercepts
+      // the Completed link click. Close it before starting Global Search.
+      await shipPage.closeDocumentDetailsPopup();
+
+      // Verify no visible Document Details modal remains before navigation.
+      await driver.wait(async () => {
+        return await driver.executeScript(() => {
+          return !Array.from(document.querySelectorAll("div.modal.in"))
+            .some(modal =>
+              modal.querySelector("#docDetails") &&
+              modal.getClientRects().length > 0
+            );
+        });
+      }, 15000, "Document Details modal is still blocking Global Search navigation.");
 
       // Open Global Search from the current authenticated page.
       await globalSearchPage.open();
