@@ -4112,82 +4112,136 @@ async clickRestoreFees() {
     return await this.getPaymentPopupAmount();
   }
 
-  // async setMarkPaymentPopupAmount(amount) {
-  //   const popup = await this.driver.wait(
-  //     until.elementLocated(
-  //       By.xpath(
-  //         "//div[contains(@class,'modal')]" +
-  //           "[.//input[contains(@ng-model,'paymentReceived.amountReceived')]]",
-  //       ),
-  //     ),
-  //     30000,
-  //   );
-
-  //   const input = await popup.findElement(
-  //     By.xpath(
-  //       ".//input[contains(@ng-model,'paymentReceived.amountReceived')]",
-  //     ),
-  //   );
-
-  //   await input.click();
-  //   await input.clear();
-  //   await input.sendKeys(String(amount));
-  //   await input.sendKeys("\uE004"); // TAB
-
-  //   await this.driver.wait(async () => {
-  //     const value = await input.getAttribute("value");
-  //     return Number(value) === Number(amount);
-  //   }, 5000);
-
-  //   return await this.getMarkPaymentPopupAmount();
-  // }
 
   
+// async setMarkPaymentPopupAmount(amount) {
+//   const modalLocator = By.xpath(
+//     "//div[contains(@class,'modal') and contains(@class,'in')]" +
+//     "[.//input[contains(@ng-model,'paymentReceived.amountReceived')]]"
+//   );
+
+//   const modal = await this.driver.wait(
+//     async () => {
+//       const modals = await this.driver.findElements(modalLocator);
+
+//       for (let i = modals.length - 1; i >= 0; i--) {
+//         if (await modals[i].isDisplayed()) {
+//           return modals[i];
+//         }
+//       }
+
+//       return false;
+//     },
+//     15000,
+//     "Visible Mark Payment modal was not found"
+//   );
+
+//   const amountInput = await modal.findElement(
+//     By.css("input[ng-model='paymentReceived.amountReceived']")
+//   );
+
+//   await this.driver.wait(until.elementIsVisible(amountInput), 10000);
+//   await this.driver.wait(until.elementIsEnabled(amountInput), 10000);
+
+//   await this.driver.executeScript(
+//     "arguments[0].scrollIntoView({block:'center'});",
+//     amountInput
+//   );
+
+//   await amountInput.click();
+//   await amountInput.sendKeys(
+//     require("selenium-webdriver").Key.CONTROL,
+//     "a"
+//   );
+//   await amountInput.sendKeys(String(amount));
+
+//   await this.driver.wait(async () => {
+//     const value = await amountInput.getAttribute("value");
+//     return Number(value) === Number(amount);
+//   }, 5000, "Payment amount was not entered correctly");
+// }
+
+
+
 async setMarkPaymentPopupAmount(amount) {
   const modalLocator = By.xpath(
     "//div[contains(@class,'modal') and contains(@class,'in')]" +
     "[.//input[contains(@ng-model,'paymentReceived.amountReceived')]]"
   );
 
+  await this.waitForLoadingSpinnerToDisappear(60000);
+
   const modal = await this.driver.wait(
     async () => {
       const modals = await this.driver.findElements(modalLocator);
 
       for (let i = modals.length - 1; i >= 0; i--) {
-        if (await modals[i].isDisplayed()) {
-          return modals[i];
-        }
+        try {
+          if (await modals[i].isDisplayed()) {
+            return modals[i];
+          }
+        } catch (_) {}
       }
 
       return false;
     },
-    15000,
-    "Visible Mark Payment modal was not found"
+    30000,
+    "Mark Payment modal was not found."
   );
 
-  const amountInput = await modal.findElement(
-    By.css("input[ng-model='paymentReceived.amountReceived']")
+  const inputLocator = By.css(
+    "input[ng-model='paymentReceived.amountReceived']"
   );
 
-  await this.driver.wait(until.elementIsVisible(amountInput), 10000);
-  await this.driver.wait(until.elementIsEnabled(amountInput), 10000);
+  await this.driver.wait(async () => {
+    try {
+      await this.waitForLoadingSpinnerToDisappear(3000);
+
+      const input = await modal.findElement(inputLocator);
+
+      return (
+        await input.isDisplayed() &&
+        await input.isEnabled()
+      );
+    } catch (_) {
+      return false;
+    }
+  }, 30000, "Payment input is not ready.");
+
+  const input = await modal.findElement(inputLocator);
 
   await this.driver.executeScript(
     "arguments[0].scrollIntoView({block:'center'});",
-    amountInput
+    input
   );
 
-  await amountInput.click();
-  await amountInput.sendKeys(
-    require("selenium-webdriver").Key.CONTROL,
+  await input.click();
+
+  const { Key } = require("selenium-webdriver");
+
+  // CONTROL+A on Windows/Linux and COMMAND+A on macOS.
+  const platform = process.platform;
+
+  await input.sendKeys(
+    platform === "darwin" ? Key.COMMAND : Key.CONTROL,
     "a"
   );
-  await amountInput.sendKeys(String(amount));
+
+  await input.sendKeys(String(amount));
+  await input.sendKeys(Key.TAB);
 
   await this.driver.wait(async () => {
-    const value = await amountInput.getAttribute("value");
-    return Number(value) === Number(amount);
-  }, 5000, "Payment amount was not entered correctly");
+    try {
+      const current = await modal.findElement(inputLocator);
+      const value = await current.getAttribute("value");
+
+      return Math.abs(Number(value) - Number(amount)) < 0.01;
+    } catch (_) {
+      return false;
+    }
+  }, 10000, "Payment amount was not entered correctly.");
+
+  return true;
 }
 
 
@@ -4226,155 +4280,440 @@ async setMarkPaymentPopupAmount(amount) {
   async getFeeTableTotalAmount() {
     return await this.getPaymentAmount();
   }
-  
-  
-  // async editFeeAmount(/* keep your existing parameters here */) {
-  //   await this.waitForLoadingSpinnerToDisappear();
 
-  //   // Do not click through a modal left open by an earlier test.
-  //   const visibleModals = await this.driver.findElements(
-  //     By.css(".modal.in")
-  //   );
+  
+  // Wait until the actual loading overlay is no longer blocking the page.
+  async waitForLoadingSpinnerToDisappear(timeout = 45000) {
+    const spinnerLocator = By.css(
+      ".loading-spiner-holder.theme-loading-spiner-holder, " +
+      ".loading-spiner-holder"
+    );
 
-  //   for (const modal of visibleModals) {
-  //     if (await modal.isDisplayed()) {
-  //       throw new Error(
-  //         "A modal is still open. Close it before editing the fee."
-  //       );
+    await this.driver.wait(async () => {
+      try {
+        const spinners = await this.driver.findElements(
+          spinnerLocator
+        );
+
+        for (const spinner of spinners) {
+          if (!(await spinner.isDisplayed())) continue;
+
+          const state = await this.driver.executeScript(
+            (element) => {
+              const style = window.getComputedStyle(element);
+              const rect = element.getBoundingClientRect();
+
+              return (
+                style.display !== "none" &&
+                style.visibility !== "hidden" &&
+                Number(style.opacity) !== 0 &&
+                rect.width > 0 &&
+                rect.height > 0
+              );
+            },
+            spinner
+          );
+
+          if (state) return false;
+        }
+
+        return true;
+      } catch (error) {
+        return true;
+      }
+    }, timeout, "Loading spinner did not disappear.");
+
+    return true;
+  }
+
+  // Wait until a visible Bootstrap modal is closed.
+  async waitForNoBlockingModal(timeout = 20000) {
+    await this.driver.wait(async () => {
+      try {
+        const modals = await this.driver.findElements(
+          By.css(".modal.in, .modal.show")
+        );
+
+        for (const modal of modals) {
+          if (!(await modal.isDisplayed())) continue;
+
+          const isBlocking = await this.driver.executeScript(
+            (element) => {
+              const style = getComputedStyle(element);
+              const rect = element.getBoundingClientRect();
+
+              return (
+                style.display !== "none" &&
+                style.visibility !== "hidden" &&
+                rect.width > 0 &&
+                rect.height > 0
+              );
+            },
+            modal
+          );
+
+          if (isBlocking) return false;
+        }
+
+        return true;
+      } catch (error) {
+        return true;
+      }
+    }, timeout, "A previous modal is still blocking the page.");
+  }
+
+  // Re-find a clickable element after Angular/browser rendering.
+  async clickWhenReady(locator, timeout = 20000) {
+    await this.waitForLoadingSpinnerToDisappear();
+
+    const element = await this.driver.wait(async () => {
+      try {
+        const current = await this.driver.findElement(locator);
+
+        if (
+          !(await current.isDisplayed()) ||
+          !(await current.isEnabled())
+        ) {
+          return false;
+        }
+
+        const unobstructed = await this.driver.executeScript(
+          (el) => {
+            const rect = el.getBoundingClientRect();
+
+            const x = rect.left + rect.width / 2;
+            const y = rect.top + rect.height / 2;
+
+            const topElement = document.elementFromPoint(x, y);
+
+            return (
+              topElement === el ||
+              el.contains(topElement)
+            );
+          },
+          current
+        );
+
+        return unobstructed ? current : false;
+      } catch (error) {
+        return false;
+      }
+    }, timeout, "Element was not ready or was obstructed.");
+
+    await this.driver.executeScript(
+      "arguments[0].scrollIntoView({block:'center'});",
+      element
+    );
+
+    await element.click();
+
+    return true;
+  }
+
+
+  // async editFeeAmount(feeType, newAmount) {
+  // await this.waitForLoadingSpinnerToDisappear();
+
+  // const row = await this.getFeeRow(feeType);
+
+  // // Click Edit for the selected fee only.
+  // const editIcon = await row.findElement(
+  //   By.css("i[ng-click*='editFee']")
+  // );
+
+  // await this.driver.executeScript(
+  //   "arguments[0].scrollIntoView({block:'center'});",
+  //   editIcon
+  // );
+
+  // await editIcon.click();
+
+  // // Wait for the editable fee amount input.
+  // const input = await this.driver.wait(async () => {
+  //   try {
+  //     const inputs = await row.findElements(
+  //       By.css("input[ng-model='paymentDetail.feeAmount']")
+  //     );
+
+  //     for (const element of inputs) {
+  //       if (await element.isDisplayed()) {
+  //         return element;
+  //       }
   //     }
+  //   } catch (_) {}
+
+  //   return false;
+  // }, 15000, `Editable amount input not found for "${feeType}".`);
+
+  // await input.clear();
+  // await input.sendKeys(String(newAmount));
+  // await input.sendKeys("\uE004"); // TAB
+
+  // // Verify that the new value was entered.
+  // await this.driver.wait(async () => {
+  //   try {
+  //     return Number(await input.getAttribute("value")) ===
+  //       Number(newAmount);
+  //   } catch (_) {
+  //     return false;
   //   }
+  // }, 10000, "Updated fee amount was not entered correctly.");
 
-  //   const editFeeIcon = await this.waitForVisible(
-  //     By.css(
-  //       "#docDetails i[title='Edit Fee']"
-  //     ),
-  //     15000
-  //   );
+  // // Commit the edited fee.
+  // const confirmEdit = await row.findElement(
+  //   By.css("i[ng-click*='addEditedFee']")
+  // );
 
+  // await this.driver.executeScript(
+  //   "arguments[0].scrollIntoView({block:'center'});",
+  //   confirmEdit
+  // );
+
+  // try {
+  //   await confirmEdit.click();
+  // } catch (_) {
   //   await this.driver.executeScript(
-  //     "arguments[0].scrollIntoView({block:'center'});",
-  //     editFeeIcon
+  //     "arguments[0].click();",
+  //     confirmEdit
   //   );
+  // }
 
-  //   await this.waitForLoadingSpinnerToDisappear();
-  //   await editFeeIcon.click();
+  // // Wait for edit mode to close.
+  // await this.driver.wait(async () => {
+  //   try {
+  //     const inputs = await row.findElements(
+  //       By.css("input[ng-model='paymentDetail.feeAmount']")
+  //     );
 
-  //   // Keep the remainder of your existing edit-fee logic here.
+  //     for (const element of inputs) {
+  //       if (await element.isDisplayed()) {
+  //         return false;
+  //       }
+  //     }
+
+  //     return true;
+  //   } catch (_) {
+  //     return true;
+  //   }
+  // }, 15000, `Fee "${feeType}" was not committed.`);
+
+  // console.log(
+  //   `✓ Fee "${feeType}" edited to ${Number(newAmount).toFixed(2)}`
+  // );
+
+  // return Number(newAmount);
   // }
 
 
+async editFeeAmount(feeType, newAmount) {
+  await this.waitForNoBlockingModal(30000);
+  await this.waitForLoadingSpinnerToDisappear(60000);
 
-  // Delete a fee row.
-  
-  async editFeeAmount(feeType, newAmount) {
-  await this.waitForLoadingSpinnerToDisappear();
+  let row = await this.getFeeRow(feeType);
 
-  const row = await this.getFeeRow(feeType);
-
-  // Click Edit for the selected fee only.
-  const editIcon = await row.findElement(
-    By.css("i[ng-click*='editFee']")
+  const editLocator = By.css(
+    "i[ng-click*='editFee']"
   );
+
+  await this.driver.wait(async () => {
+    try {
+      row = await this.getFeeRow(feeType);
+
+      const icons = await row.findElements(editLocator);
+
+      if (!icons.length) return false;
+
+      return (
+        await icons[0].isDisplayed() &&
+        await icons[0].isEnabled()
+      );
+    } catch (_) {
+      return false;
+    }
+  }, 20000, `Edit icon not ready for ${feeType}.`);
+
+  row = await this.getFeeRow(feeType);
+
+  const editIcon = await row.findElement(editLocator);
 
   await this.driver.executeScript(
     "arguments[0].scrollIntoView({block:'center'});",
     editIcon
   );
 
-  await editIcon.click();
+  await this.waitForNoBlockingModal(15000);
+  await this.waitForLoadingSpinnerToDisappear(30000);
 
-  // Wait for the editable fee amount input.
+  // Reacquire the row and icon after Angular rendering.
+  row = await this.getFeeRow(feeType);
+
+  await row.findElement(editLocator).click();
+
+  const inputLocator = By.css(
+    "input[ng-model='paymentDetail.feeAmount']"
+  );
+
   const input = await this.driver.wait(async () => {
     try {
-      const inputs = await row.findElements(
-        By.css("input[ng-model='paymentDetail.feeAmount']")
-      );
+      row = await this.getFeeRow(feeType);
+
+      const inputs = await row.findElements(inputLocator);
 
       for (const element of inputs) {
-        if (await element.isDisplayed()) {
+        if (
+          await element.isDisplayed() &&
+          await element.isEnabled()
+        ) {
           return element;
         }
       }
     } catch (_) {}
 
     return false;
-  }, 15000, `Editable amount input not found for "${feeType}".`);
+  }, 20000, `Fee input not found for ${feeType}.`);
 
-  await input.clear();
+  await input.click();
+
+  const { Key } = require("selenium-webdriver");
+
+  await input.sendKeys(Key.CONTROL, "a");
   await input.sendKeys(String(newAmount));
-  await input.sendKeys("\uE004"); // TAB
+  await input.sendKeys(Key.TAB);
 
-  // Verify that the new value was entered.
   await this.driver.wait(async () => {
     try {
-      return Number(await input.getAttribute("value")) ===
-        Number(newAmount);
+      const value = await input.getAttribute("value");
+
+      return Math.abs(
+        Number(value) - Number(newAmount)
+      ) < 0.01;
     } catch (_) {
       return false;
     }
-  }, 10000, "Updated fee amount was not entered correctly.");
+  }, 10000, "Edited fee amount was not entered.");
 
-  // Commit the edited fee.
-  const confirmEdit = await row.findElement(
-    By.css("i[ng-click*='addEditedFee']")
+  await this.waitForLoadingSpinnerToDisappear(30000);
+
+  row = await this.getFeeRow(feeType);
+
+  const saveLocator = By.css(
+    "i[ng-click*='addEditedFee']"
   );
 
-  await this.driver.executeScript(
-    "arguments[0].scrollIntoView({block:'center'});",
-    confirmEdit
-  );
-
-  try {
-    await confirmEdit.click();
-  } catch (_) {
-    await this.driver.executeScript(
-      "arguments[0].click();",
-      confirmEdit
-    );
-  }
-
-  // Wait for edit mode to close.
   await this.driver.wait(async () => {
     try {
-      const inputs = await row.findElements(
-        By.css("input[ng-model='paymentDetail.feeAmount']")
+      const save = await row.findElement(saveLocator);
+
+      return (
+        await save.isDisplayed() &&
+        await save.isEnabled()
       );
+    } catch (_) {
+      return false;
+    }
+  }, 15000, "Save fee icon is not ready.");
+
+  row = await this.getFeeRow(feeType);
+
+  await row.findElement(saveLocator).click();
+
+  await this.driver.wait(async () => {
+    try {
+      row = await this.getFeeRow(feeType);
+
+      const inputs = await row.findElements(inputLocator);
 
       for (const element of inputs) {
-        if (await element.isDisplayed()) {
-          return false;
-        }
+        if (await element.isDisplayed()) return false;
       }
 
       return true;
     } catch (_) {
-      return true;
+      return false;
     }
-  }, 15000, `Fee "${feeType}" was not committed.`);
+  }, 20000, `Fee ${feeType} was not saved.`);
+
+  await this.waitForLoadingSpinnerToDisappear(30000);
 
   console.log(
-    `✓ Fee "${feeType}" edited to ${Number(newAmount).toFixed(2)}`
+    `✓ Fee "${feeType}" updated to ${Number(newAmount).toFixed(2)}`
   );
 
   return Number(newAmount);
-  }
+}
+
   
 
-  async deleteFeeRow(feeType) {
-    const row = await this.getFeeRow(feeType);
+  // async deleteFeeRow(feeType) {
+  //   const row = await this.getFeeRow(feeType);
 
-    const deleteIcon = await row.findElement(
-      By.css("i[ng-click*='deleteFee']")
-    );
+  //   const deleteIcon = await row.findElement(
+  //     By.css("i[ng-click*='deleteFee']")
+  //   );
 
-    await this.driver.executeScript(
-      "arguments[0].scrollIntoView({block:'center'});",
-      deleteIcon
-    );
+  //   await this.driver.executeScript(
+  //     "arguments[0].scrollIntoView({block:'center'});",
+  //     deleteIcon
+  //   );
 
-    await deleteIcon.click();
-    await this.driver.sleep(1000);
-  }
+  //   await deleteIcon.click();
+  //   await this.driver.sleep(1000);
+  // }
+
+
+async deleteFeeRow(feeType) {
+  await this.waitForNoBlockingModal(30000);
+  await this.waitForLoadingSpinnerToDisappear(60000);
+
+  let row = await this.getFeeRow(feeType);
+
+  const deleteLocator = By.css(
+    "i[ng-click*='deleteFee']"
+  );
+
+  const deleteIcon = await this.driver.wait(async () => {
+    try {
+      row = await this.getFeeRow(feeType);
+
+      const icons = await row.findElements(deleteLocator);
+
+      if (!icons.length) return false;
+
+      if (
+        await icons[0].isDisplayed() &&
+        await icons[0].isEnabled()
+      ) {
+        return icons[0];
+      }
+    } catch (_) {}
+
+    return false;
+  }, 20000, `Delete icon not ready for ${feeType}.`);
+
+  await this.driver.executeScript(
+    "arguments[0].scrollIntoView({block:'center'});",
+    deleteIcon
+  );
+
+  await this.waitForNoBlockingModal(15000);
+  await this.waitForLoadingSpinnerToDisappear(30000);
+
+  row = await this.getFeeRow(feeType);
+
+  await row.findElement(deleteLocator).click();
+
+  // Wait for the application to remove the row.
+  await this.driver.wait(async () => {
+    try {
+      return !(await this.isFeeRowPresent(feeType));
+    } catch (_) {
+      return false;
+    }
+  }, 30000, `Fee "${feeType}" was not deleted.`);
+
+  console.log(`✓ Fee "${feeType}" deleted successfully.`);
+}
+
 
   // Check whether a fee row is still displayed.
   async isFeeRowPresent(feeType) {
@@ -4452,93 +4791,127 @@ async setMarkPaymentPopupAmount(amount) {
   }
 
   
-  // ==========================================
-  // SPLIT DOCUMENT METHODS
-  // ==========================================
+// async clickSplitDocument() {
+//   const splitButtonLocator = By.xpath(
+//     "//button[@title='Split Document' or normalize-space(.)='Split']"
+//   );
 
-  // async clickSplitDocument() {
-  //   const splitButton = await this.waitForVisible(
-  //     By.xpath("//button[@title='Split Document' or normalize-space(.)='Split']"),
-  //     30000
-  //   );
+//   // Wait for any previous page operation to finish.
+//   await this.waitForLoadingSpinnerToDisappear(60000);
 
-  //   await this.driver.executeScript(
-  //     "arguments[0].scrollIntoView({block:'center'});",
-  //     splitButton
-  //   );
+//   // Locate and wait for the Split button to be visible.
+//   let splitButton = await this.waitForVisible(
+//     splitButtonLocator,
+//     60000
+//   );
 
-  //   await this.driver.wait(until.elementIsEnabled(splitButton), 10000);
-  //   await splitButton.click();
-  // }
+//   await this.driver.executeScript(
+//     "arguments[0].scrollIntoView({block:'center'});",
+//     splitButton
+//   );
 
-  
+//   // Wait until the button is enabled and the spinner is absent.
+//   await this.driver.wait(async () => {
+//     const spinners = await this.driver.findElements(
+//       By.css(".loading-spiner-holder")
+//     );
+
+//     for (const spinner of spinners) {
+//       if (await spinner.isDisplayed()) {
+//         return false;
+//       }
+//     }
+
+//     try {
+//       splitButton = await this.driver.findElement(
+//         splitButtonLocator
+//       );
+
+//       return (
+//         await splitButton.isDisplayed() &&
+//         await splitButton.isEnabled()
+//       );
+//     } catch (_) {
+//       return false;
+//     }
+//   }, 60000, "Split button is not ready to click.");
+
+//   // Recheck the spinner immediately before clicking.
+//   await this.waitForLoadingSpinnerToDisappear(60000);
+
+//   splitButton = await this.driver.findElement(
+//     splitButtonLocator
+//   );
+
+//   await this.driver.executeScript(
+//     "arguments[0].scrollIntoView({block:'center'});",
+//     splitButton
+//   );
+
+//   await splitButton.click();
+
+//   // Wait until the Split confirmation popup appears.
+//   await this.waitForVisible(
+//     By.css(".modal-content"),
+//     30000
+//   );
+
+//   console.log("✓ Split button clicked and confirmation popup opened.");
+// }
+
+
 async clickSplitDocument() {
   const splitButtonLocator = By.xpath(
     "//button[@title='Split Document' or normalize-space(.)='Split']"
   );
 
-  // Wait for any previous page operation to finish.
+  await this.waitForNoBlockingModal(30000);
   await this.waitForLoadingSpinnerToDisappear(60000);
 
-  // Locate and wait for the Split button to be visible.
-  let splitButton = await this.waitForVisible(
-    splitButtonLocator,
-    60000
+  await this.clickWhenReady(splitButtonLocator, 30000);
+
+  const splitModalLocator = By.xpath(
+    "//div[contains(@class,'modal') and contains(@class,'in')]" +
+    "[.//button[@ng-click='ok()']]"
   );
 
-  await this.driver.executeScript(
-    "arguments[0].scrollIntoView({block:'center'});",
-    splitButton
-  );
+  const modal = await this.driver.wait(
+    async () => {
+      try {
+        const modals = await this.driver.findElements(
+          splitModalLocator
+        );
 
-  // Wait until the button is enabled and the spinner is absent.
-  await this.driver.wait(async () => {
-    const spinners = await this.driver.findElements(
-      By.css(".loading-spiner-holder")
-    );
+        for (let i = modals.length - 1; i >= 0; i--) {
+          if (await modals[i].isDisplayed()) {
+            return modals[i];
+          }
+        }
 
-    for (const spinner of spinners) {
-      if (await spinner.isDisplayed()) {
+        return false;
+      } catch (_) {
         return false;
       }
-    }
-
-    try {
-      splitButton = await this.driver.findElement(
-        splitButtonLocator
-      );
-
-      return (
-        await splitButton.isDisplayed() &&
-        await splitButton.isEnabled()
-      );
-    } catch (_) {
-      return false;
-    }
-  }, 60000, "Split button is not ready to click.");
-
-  // Recheck the spinner immediately before clicking.
-  await this.waitForLoadingSpinnerToDisappear(60000);
-
-  splitButton = await this.driver.findElement(
-    splitButtonLocator
+    },
+    30000,
+    "Split Document confirmation modal did not open."
   );
 
-  await this.driver.executeScript(
-    "arguments[0].scrollIntoView({block:'center'});",
-    splitButton
+  const modalText = await modal.getText();
+
+  if (!/split the document/i.test(modalText)) {
+    throw new Error(
+      "The opened modal is not the Split Document confirmation."
+    );
+  }
+
+  console.log(
+    "✓ Split Document confirmation modal opened."
   );
 
-  await splitButton.click();
-
-  // Wait until the Split confirmation popup appears.
-  await this.waitForVisible(
-    By.css(".modal-content"),
-    30000
-  );
-
-  console.log("✓ Split button clicked and confirmation popup opened.");
+  return true;
 }
+
 
 
   async getSplitPopupDocId() {
@@ -4693,23 +5066,7 @@ async waitForSplitDocuments(orderId, timeout = 60000) {
 }
 
   
-async waitForLoadingSpinnerToDisappear(timeout = 60000) {
-  const spinner = By.css(".loading-spiner-holder");
-
-  await this.driver.wait(async () => {
-    const spinners = await this.driver.findElements(spinner);
-
-    for (const element of spinners) {
-      if (await element.isDisplayed()) {
-        return false;
-      }
-    }
-
-    return true;
-  }, timeout, "Loading spinner did not disappear");
-}
-
-//   async waitForLoadingToFinish(timeout = 60000) {
+// async waitForLoadingSpinnerToDisappear(timeout = 60000) {
 //   const spinner = By.css(".loading-spiner-holder");
 
 //   await this.driver.wait(async () => {
@@ -4723,14 +5080,8 @@ async waitForLoadingSpinnerToDisappear(timeout = 60000) {
 
 //     return true;
 //   }, timeout, "Loading spinner did not disappear");
-
-//   await this.driver.wait(
-//     until.elementIsVisible(
-//       await this.driver.findElement(By.css("#docDetails"))
-//     ),
-//     timeout
-//   ).catch(() => {});
 // }
+
 
 
 async waitForLoadingToFinish(timeout = 120000) {

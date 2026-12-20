@@ -27,6 +27,9 @@ async function getDriver() {
 
     ensureDownloadDir();
 
+    // Ensure download directory exists.
+    fs.mkdirSync(DOWNLOAD_DIR, { recursive: true });
+
     console.log("Download directory:", DOWNLOAD_DIR);
 
     console.log("==========================================");
@@ -35,7 +38,7 @@ async function getDriver() {
     console.log("Execution Mode:", isCI ? "CI / GitHub Actions" : "Local");
     console.log("==========================================");
 
-    let builder = new Builder();
+    const builder = new Builder();
 
     // =====================================================
     // CHROME
@@ -53,25 +56,17 @@ async function getDriver() {
             "--window-size=1920,1080"
         );
 
-        // Linux CI requires no-sandbox in many environments.
         if (os.platform() === "linux" && isCI) {
             options.addArguments("--no-sandbox");
         }
 
-        // =============================================
-        // CHROME PROFILE - CROSS PLATFORM
-        // =============================================
-
+        // Chrome profile - local execution only.
         if (!isCI) {
 
             const chromeProfile = process.env.CHROME_PROFILE
                 ? path.resolve(process.env.CHROME_PROFILE)
-                : path.join(
-                    os.homedir(),
-                    ".wcs-selenium-profile"
-                );
+                : path.join(os.homedir(), ".wcs-selenium-profile");
 
-            // Create profile directory if not available.
             fs.mkdirSync(chromeProfile, {
                 recursive: true
             });
@@ -83,18 +78,12 @@ async function getDriver() {
             console.log("Chrome profile:", chromeProfile);
         }
 
-        // =============================================
-        // HEADLESS MODE - GITHUB ACTIONS
-        // =============================================
-
+        // Headless mode for CI.
         if (isCI) {
             options.addArguments("--headless=new");
         }
 
-        // =============================================
-        // DOWNLOAD CONFIGURATION
-        // =============================================
-
+        // Chrome download configuration.
         options.setUserPreferences({
 
             "download.default_directory": DOWNLOAD_DIR,
@@ -102,6 +91,8 @@ async function getDriver() {
             "download.prompt_for_download": false,
 
             "download.directory_upgrade": true,
+
+            "download.open_pdf_in_system_reader": false,
 
             "plugins.always_open_pdf_externally": true
 
@@ -129,6 +120,56 @@ async function getDriver() {
             options.addArguments("--headless");
         }
 
+        // Firefox download configuration.
+        options.setPreference(
+            "browser.download.folderList",
+            2
+        );
+
+        options.setPreference(
+            "browser.download.dir",
+            DOWNLOAD_DIR
+        );
+
+        options.setPreference(
+            "browser.download.useDownloadDir",
+            true
+        );
+
+        options.setPreference(
+            "browser.download.alwaysOpenPanel",
+            false
+        );
+
+        options.setPreference(
+            "browser.download.manager.showWhenStarting",
+            false
+        );
+
+        // Download PDF and Excel files without asking.
+        options.setPreference(
+            "browser.helperApps.neverAsk.saveToDisk",
+            [
+                "application/pdf",
+                "application/octet-stream",
+                "application/vnd.ms-excel",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "application/vnd.ms-excel.sheet.macroEnabled.12",
+                "text/csv"
+            ].join(",")
+        );
+
+        // Do not open PDFs in Firefox's built-in viewer.
+        options.setPreference(
+            "pdfjs.disabled",
+            true
+        );
+
+        options.setPreference(
+            "browser.download.start_downloads_in_tmp_dir",
+            false
+        );
+
         builder
             .forBrowser("firefox")
             .setFirefoxOptions(options);
@@ -149,17 +190,30 @@ async function getDriver() {
             "--disable-notifications",
             "--disable-popup-blocking",
             "--disable-infobars",
+            "--disable-dev-shm-usage",
             "--window-size=1920,1080"
         );
 
         if (os.platform() === "linux" && isCI) {
             options.addArguments("--no-sandbox");
-            options.addArguments("--disable-dev-shm-usage");
         }
 
         if (isCI) {
             options.addArguments("--headless=new");
         }
+
+        // Edge download configuration.
+        options.setUserPreferences({
+
+            "download.default_directory": DOWNLOAD_DIR,
+
+            "download.prompt_for_download": false,
+
+            "download.directory_upgrade": true,
+
+            "plugins.always_open_pdf_externally": true
+
+        });
 
         builder
             .forBrowser("MicrosoftEdge")
@@ -169,8 +223,7 @@ async function getDriver() {
     else {
 
         throw new Error(
-            `Unsupported browser: ${browser}. ` +
-            `Use chrome, firefox or edge.`
+            `Unsupported browser: ${browser}. Use chrome, firefox or edge.`
         );
     }
 
@@ -182,10 +235,7 @@ async function getDriver() {
 
     try {
 
-        // =============================================
-        // TIMEOUTS
-        // =============================================
-
+        // Browser timeouts.
         await driver.manage().setTimeouts({
 
             implicit: 5000,
@@ -196,15 +246,15 @@ async function getDriver() {
 
         });
 
-        // =============================================
-        // WINDOW SIZE
-        // =============================================
-
+        // Window size.
         if (!isCI) {
 
             try {
+
                 await driver.manage().window().maximize();
+
             } catch (error) {
+
                 console.warn(
                     "Could not maximize browser:",
                     error.message
@@ -214,16 +264,24 @@ async function getDriver() {
         } else {
 
             await driver.manage().window().setRect({
-                width: 1920,
-                height: 1080,
-                x: 0,
-                y: 0
-            });
 
+                width: 1920,
+
+                height: 1080,
+
+                x: 0,
+
+                y: 0
+
+            });
         }
 
         console.log(
             `✓ ${browser.toUpperCase()} browser started successfully.`
+        );
+
+        console.log(
+            "✓ Download directory configured successfully."
         );
 
         return driver;
