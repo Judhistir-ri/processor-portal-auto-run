@@ -1,8 +1,13 @@
-name: Daily WCS Selenium Automation
+
+name: WCS Selenium Automation
 
 on:
-  schedule:
-    - cron: "30 3 * * *" # 09:00 Asia/Kolkata (UTC+5:30)
+  # Run when the WCS application repository sends an event
+  repository_dispatch:
+    types:
+      - wcs-code-updated
+
+  # Allow you to start automation manually when needed
   workflow_dispatch:
 
 permissions:
@@ -11,17 +16,22 @@ permissions:
 jobs:
   selenium-tests:
     runs-on: ubuntu-latest
+
     env:
       CI: "true"
       BROWSER: chrome
       DOWNLOAD_DIR: ${{ github.workspace }}/Downloads
+
       BASE_URL: ${{ secrets.BASE_URL }}
       EMAIL: ${{ secrets.EMAIL }}
       PASSWORD: ${{ secrets.PASSWORD }}
+
       WCS_BASE_URL: ${{ secrets.WCS_BASE_URL }}
       WCS_EMAIL: ${{ secrets.WCS_EMAIL }}
       WCS_PASSWORD: ${{ secrets.WCS_PASSWORD }}
+
       PROCESS_COUNTRY: ${{ secrets.PROCESS_COUNTRY }}
+
       MAIL_HOST: ${{ secrets.MAIL_HOST }}
       MAIL_PORT: ${{ secrets.MAIL_PORT }}
       MAIL_SECURE: ${{ secrets.MAIL_SECURE }}
@@ -51,16 +61,20 @@ jobs:
       - name: Install Puppeteer Chrome for PDF reports
         run: npx puppeteer browsers install chrome
 
-      - name: Run daily automation in the requested order
+      - name: Run automation in the requested order
         shell: bash
         run: |
           set +e
+
           npm run test_us_authentication
           RESULT_1=$?
+
           npm run test_order_and_process_email
           RESULT_2=$?
+
           npm run test_us_authentication
           RESULT_3=$?
+
           npm run test_processor_portal_allTest_email
           RESULT_4=$?
 
